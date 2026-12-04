@@ -1,3 +1,10 @@
+---
+name: sdlc-security
+description: Run a security review of the current changes with the sdlc CLI, optionally against a compliance framework such as HIPAA or PCI-DSS.
+argument-hint: "[compliance frameworks]"
+disable-model-invocation: true
+allowed-tools: Bash(npx sdlc security *)
+---
 # SDLC: security review
 
 Run a security review. Compliance frameworks or other notes from me, if any: $ARGUMENTS

@@ -1,3 +1,10 @@
+---
+name: sdlc-review
+description: Review the current changes for blockers and major issues, using the sdlc CLI, then propose fixes for approval.
+argument-hint: "[--base main] [notes]"
+disable-model-invocation: true
+allowed-tools: Bash(npx sdlc review *)
+---
 # SDLC: code review
 
 Review my current changes. Extra instructions from me: $ARGUMENTS

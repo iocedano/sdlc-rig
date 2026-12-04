@@ -23,6 +23,8 @@ import { EMBEDDED_TEMPLATES } from "./embedded-templates.ts";
 import { ENGINES, resolveEngineConfig, setupEngine } from "./engine.ts";
 import { renderPlan, renderRelease, renderReview, renderSecurity, renderStories, renderTests } from "./render.ts";
 import { buildInceptionReport, collectInception, renderInception } from "./inception.ts";
+import { checkHandoff, DEFAULT_MAX_TOKENS, estimateTokens } from "./handoff.ts";
+import { describeTiers, tierModels } from "./tiers.ts";
 
 const HELP = `sdlc — AI SDLC assistant built on Rig
 
@@ -38,13 +40,16 @@ Commands
                                      Secure code review (secrets, deps, OWASP, compliance)
   pr       [--base main]             review + test + security in parallel (for CI)
   inception [path]                   Onboarding report: stack, structure, baseline security audit (read-only)
+  handoff-check <file...>            Validate stage handoff files: required fields and the token cap
   init     [--force] [--tool <t>]    Add agent commands/rules, MCP config and a GitHub Actions workflow
                                      --tool cursor (default) | claude | codex | all
   mcp                                Serve the stages as MCP tools over stdio (for Claude Code, Cursor, Codex)
 
 Options
   --engine <${ENGINES.join("|")}>   default: $SDLC_ENGINE or auto
-  --model <id>                      default: $SDLC_MODEL or per-engine default
+  --model <id>                      default: $SDLC_MODEL or per-engine default; applies to every stage
+                                    (without it, $SDLC_MODEL_SCOUT / _ANALYST / _AUDITOR pick a model per stage)
+  --max-tokens <n>                  handoff-check size cap (default ${DEFAULT_MAX_TOKENS})
   --out <dir>                       report directory (default .sdlc/reports)
   --json                            print JSON instead of Markdown
   --dotenv <path>                   load settings from this file instead of the project's .env
@@ -78,6 +83,7 @@ async function main() {
       "dotenv": { type: "string" },
       "no-dotenv": { type: "boolean", default: false },
       "fail-on": { type: "string", default: "none" },
+      "max-tokens": { type: "string" },
       force: { type: "boolean", default: false },
       tool: { type: "string", default: "cursor" },
       help: { type: "boolean", short: "h", default: false },
@@ -89,6 +95,7 @@ async function main() {
     return;
   }
   if (command === "init") return init(values.force, values.tool!);
+  if (command === "handoff-check") return handoffCheck(rest, values["max-tokens"]);
   if (command === "mcp") {
     const { serveMcp } = await import("./mcp.ts");
     return serveMcp();
@@ -108,8 +115,11 @@ async function main() {
   if (!(failOn in THRESHOLD)) throw new Error(`--fail-on must be one of ${Object.keys(THRESHOLD).join(", ")}`);
   const engine = resolveEngineConfig(values.engine, values.model);
   await setupEngine(engine);
-  const agents = createAgents(engine.model);
-  log(`engine=${engine.engine} model=${engine.model}`);
+  // An explicit --model applies to every stage. Otherwise tier models, when set, pick the model per stage.
+  const tiers = values.model ? {} : tierModels();
+  const agents = createAgents(engine.model, tiers);
+  const tierInfo = describeTiers(tiers, engine.model);
+  log(tierInfo ? `engine=${engine.engine} tiers: ${tierInfo}` : `engine=${engine.engine} model=${engine.model}`);
 
   const outDir = values.out!;
   const emit = async (name: string, data: unknown, markdown: string) => {
@@ -322,6 +332,11 @@ async function init(force = false, tool = "cursor") {
     await writeFile(dest, content);
     log(`added ${rel}`);
   }
+  if (tool === "claude" || tool === "all") {
+    // Older installs put the commands in .claude/commands. The skills of the same name win, so the old files are only clutter.
+    const old = ["stories", "plan", "review", "test", "security", "release", "pr", "inception", "flow"].map((n) => `.claude/commands/sdlc-${n}.md`).filter((f) => existsSync(join(process.cwd(), f)));
+    if (old.length > 0) log(`note: these are replaced by skills in .claude/skills/ and can be deleted: ${old.join(", ")}`);
+  }
   if ((tool === "claude" || tool === "all") && !process.env["ANTHROPIC_API_KEY"]) {
     log("note: sdlc calls the Anthropic API itself; set ANTHROPIC_API_KEY (a Claude Code login does not cover it)");
   }
@@ -329,6 +344,24 @@ async function init(force = false, tool = "cursor") {
     log("note: Codex needs `codex login`, or OPENAI_API_KEY / CODEX_API_KEY");
   }
   log("done. Add .sdlc/ to .gitignore if you don't want reports committed.");
+}
+
+async function handoffCheck(files: string[], maxTokensArg?: string) {
+  if (files.length === 0) throw new Error("handoff-check needs one or more handoff files");
+  const maxTokens = maxTokensArg === undefined ? DEFAULT_MAX_TOKENS : Number(maxTokensArg);
+  if (!Number.isInteger(maxTokens) || maxTokens <= 0) throw new Error("--max-tokens must be a positive integer");
+  let failed = false;
+  for (const file of files) {
+    const text = await readFile(file, "utf8").catch(() => undefined);
+    const problems = text === undefined ? ["cannot read the file"] : checkHandoff(text, maxTokens);
+    if (problems.length === 0) {
+      process.stdout.write(`ok   ${file} (~${estimateTokens(text!)} tokens)\n`);
+    } else {
+      failed = true;
+      process.stdout.write(`FAIL ${file}\n${problems.map((p) => `  - ${p}`).join("\n")}\n`);
+    }
+  }
+  if (failed) process.exitCode = 1;
 }
 
 async function listFiles(dir: string): Promise<string[]> {

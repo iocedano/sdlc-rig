@@ -1,0 +1,8 @@
+---
+description: Coding guidelines against common LLM mistakes
+alwaysApply: true
+---
+1. Think before coding: state assumptions, name alternative readings, ask when unclear.
+2. Simplicity first: the minimum code that solves the problem, nothing speculative.
+3. Surgical changes: touch only what the request needs, match existing style, mention unrelated dead code instead of deleting it.
+4. Goal-driven execution: turn the task into a check you can run, write the regression test first for bugs, and report what you ran.

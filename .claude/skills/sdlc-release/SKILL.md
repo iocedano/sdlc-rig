@@ -1,3 +1,10 @@
+---
+name: sdlc-release
+description: Draft release notes and a proposed version from the commits since the last tag, using the sdlc CLI.
+argument-hint: "[--from tag] [notes]"
+disable-model-invocation: true
+allowed-tools: Bash(npx sdlc release *)
+---
 # SDLC: release notes
 
 Draft release notes. Notes from me, if any: $ARGUMENTS

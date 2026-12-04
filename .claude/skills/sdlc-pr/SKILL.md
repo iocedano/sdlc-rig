@@ -1,3 +1,10 @@
+---
+name: sdlc-pr
+description: Run the full pre-PR check (review, tests, security) with the sdlc CLI and give a go/no-go summary.
+argument-hint: "[notes]"
+disable-model-invocation: true
+allowed-tools: Bash(npx sdlc pr *)
+---
 # SDLC: full pre-PR check
 
 Extra instructions from me: $ARGUMENTS

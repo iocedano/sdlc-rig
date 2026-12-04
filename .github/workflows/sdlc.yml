@@ -21,6 +21,10 @@ jobs:
       # anthropic | cursor | codex | gemini | copilot  (set the matching secret below)
       SDLC_ENGINE: ${{ vars.SDLC_ENGINE || 'anthropic' }}
       SDLC_MODEL: ${{ vars.SDLC_MODEL }}
+      # optional: one model per tier (scout, analyst, auditor); an unset tier uses SDLC_MODEL
+      SDLC_MODEL_SCOUT: ${{ vars.SDLC_MODEL_SCOUT }}
+      SDLC_MODEL_ANALYST: ${{ vars.SDLC_MODEL_ANALYST }}
+      SDLC_MODEL_AUDITOR: ${{ vars.SDLC_MODEL_AUDITOR }}
       SDLC_COMPLIANCE: ${{ vars.SDLC_COMPLIANCE }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}

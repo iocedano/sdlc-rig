@@ -21,6 +21,7 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 | `sdlc pr --base main` | review + test + security in parallel, one combined report | `pr.md/json` |
 | `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), plus the GitHub Actions workflow | — |
 | `sdlc mcp` | Serves every stage as MCP tools over stdio, for Claude Code, Cursor and Codex | — |
+| `sdlc handoff-check <file...>` | Validates stage handoff files (required fields and the token cap) for the staged flow | — |
 
 Reports go to `.sdlc/reports/` (change with `--out`). `--json` prints JSON; `--fail-on critical|high|medium` exits 1 for CI gating.
 
@@ -90,9 +91,10 @@ cd your-project && npx sdlc init --tool claude
 
 This adds:
 
-- **Slash commands** in `.claude/commands/`: `/sdlc-stories`, `/sdlc-plan`, `/sdlc-review`, `/sdlc-test`, `/sdlc-security`, `/sdlc-release`, `/sdlc-pr`. Text you type after a command is passed in as the input, for example `/sdlc-plan "CSV export for invoices"`. Each command runs the CLI, opens the report, and proposes fixes for your approval.
+- **Slash skills** in `.claude/skills/` (manual-only, so Claude never runs them on its own): `/sdlc-stories`, `/sdlc-plan`, `/sdlc-review`, `/sdlc-test`, `/sdlc-security`, `/sdlc-release`, `/sdlc-pr`. Text you type after a command is passed in as the input, for example `/sdlc-plan "CSV export for invoices"`. Each command runs the CLI, opens the report, and proposes fixes for your approval.
 - **`.claude/sdlc.md`**, the workflow reference. `CLAUDE.md` imports it. If you already have a `CLAUDE.md`, your content stays; only the `sdlc-rig` block is added or updated.
 - **`.mcp.json`**, which registers the `sdlc` MCP server. Other servers in the file are kept.
+- **The staged flow**: `/sdlc-flow`, eight `sdlc-*` sub-agents in `.claude/agents/`, and the rules in `.claude/sdlc/`. See [Saving tokens](#saving-tokens-model-tiers-and-the-staged-flow).
 
 The sdlc agents call the Anthropic API themselves, so set `ANTHROPIC_API_KEY`. A Claude Code login does not cover this. Set `SDLC_ENGINE=anthropic` to make the choice explicit.
 
@@ -106,13 +108,51 @@ This adds an `sdlc-rig` block to `AGENTS.md`, which Codex reads for project inst
 
 Set `SDLC_ENGINE=codex` and run `codex login` or set `OPENAI_API_KEY`. Codex has no slash-command template here, so ask for a step in plain words, such as "run the sdlc review and summarize blocker findings". To use the tools rather than the shell, register the MCP server as shown below.
 
+## Saving tokens: model tiers and the staged flow
+
+Two separate features. Both are off until you set them up.
+
+### Model tiers (every client, the CLI and CI)
+
+Each stage runs on a tier, which is a role and not a model name. Set one model per tier and every `sdlc` command uses it:
+
+| Tier | Stages | Pick |
+|---|---|---|
+| `scout` | `release` | Cheapest, fastest model |
+| `analyst` | `stories`, `plan`, `review`, `test`, `inception` | Mid-tier model |
+| `auditor` | `security` | Strongest model |
+
+```bash
+# .env (or the shell, or repository variables in CI)
+SDLC_MODEL_SCOUT=<cheap model id>
+SDLC_MODEL_ANALYST=<mid model id>
+SDLC_MODEL_AUDITOR=<strongest model id>
+```
+
+The ids must be valid for the engine you picked. A tier you leave unset uses `SDLC_MODEL` (or the engine default), so you can start with one. `--model` still overrides every tier for a single run. `sdlc pr` runs review and tests on `analyst` and security on `auditor`, in parallel. The log line shows which models are in use.
+
+### Staged flow with sub-agents (Claude Code)
+
+`/sdlc-flow <spec|tdd|bdd> <task>` runs a task through one sub-agent per stage, each on its own tier (haiku, sonnet or opus):
+
+```
+history ─► plan ─► [tests] ─► implement ─► review ─► security ─► docs
+```
+
+- **Short handoffs, not transcripts.** Each stage writes a handoff of at most 400 tokens to `.sdlc/work/<task-id>/`, and the next stage reads that and the spec only. `npx sdlc handoff-check <file>` checks the fields and the cap.
+- **Three workflows over the same agents.** `spec` (spec-driven), `tdd` (tests first, and they must fail first) and `bdd` (Given/When/Then scenarios you approve, then tests traced to them).
+- **You stay in the loop.** The flow stops after the plan, after the scenarios (bdd) and after security, and shows you only the decision and open questions.
+- **Escalation by evidence.** A stage that reports low confidence is re-run one tier up. The security stage runs when a changed file matches a sensitive path or the review reports medium or high risk.
+
+Everything is editable per repo in `.claude/sdlc/workflows.md` (tiers, stage order, sensitive paths, checkpoints) and in the `model:` line of each `.claude/agents/sdlc-*.md`. The flow runs on your Claude Code login and does not need `ANTHROPIC_API_KEY`; only the `sdlc` commands do.
+
 ## Using it in CI
 
 `sdlc init` also adds `.github/workflows/sdlc.yml`, which on every PR runs `sdlc pr`, posts/updates one PR comment with the report, uploads the reports as an artifact, and fails the check on critical findings or failing tests.
 
 Configure in the repo settings:
 
-- Variable `SDLC_ENGINE` = `anthropic` (default) or `cursor`, optional `SDLC_MODEL`, `SDLC_COMPLIANCE` (e.g. `HIPAA,SOC 2`).
+- Variable `SDLC_ENGINE` = `anthropic` (default) or `cursor`, optional `SDLC_MODEL`, `SDLC_MODEL_SCOUT` / `SDLC_MODEL_ANALYST` / `SDLC_MODEL_AUDITOR`, `SDLC_COMPLIANCE` (e.g. `HIPAA,SOC 2`).
 - Secret `ANTHROPIC_API_KEY` or `CURSOR_API_KEY` to match.
 
 The workflow assumes `sdlc-rig` is a devDependency of the project (`npm i -D github:<you>/sdlc-rig`).
@@ -144,6 +184,7 @@ Notes:
 | Env var | Default | Purpose |
 |---|---|---|
 | `SDLC_ENGINE`, `SDLC_MODEL` | `auto`, per engine | Engine and model |
+| `SDLC_MODEL_SCOUT`, `SDLC_MODEL_ANALYST`, `SDLC_MODEL_AUDITOR` | falls back to `SDLC_MODEL` | Model per tier ([details](#saving-tokens-model-tiers-and-the-staged-flow)) |
 | `SDLC_TEST_CMD` | auto-detected (npm / go / pytest) | Test command |
 | `SDLC_COMPLIANCE` | empty | Compliance focus for `security` |
 | `SDLC_MAX_DIFF_CHARS` | `120000` | Diff truncation limit |
@@ -162,6 +203,8 @@ src/
   context.ts       git diff/log, file tree, test runner, secret scan, npm audit, semgrep/gitleaks
   render.ts        JSON -> Markdown reports
   engine.ts        engine selection
+  tiers.ts         which model tier each stage runs on (SDLC_MODEL_SCOUT/ANALYST/AUDITOR)
+  handoff.ts       validates stage handoff files for the staged flow (`sdlc handoff-check`)
   engines/cursor.ts  Rig AgentFactory for the Cursor CLI
   engines/mock.ts    offline engine
   cli.ts           commands, report writing, CI gating

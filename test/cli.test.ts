@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { scanDiffForSecrets, redactSecrets } from "../src/context.ts";
@@ -74,11 +74,11 @@ test("init with no flag stays Cursor-only", async () => {
   assert.ok(!existsSync(join(dir, "CLAUDE.md")));
 });
 
-test("init --tool claude installs Claude commands, CLAUDE.md and the workflow only", async () => {
+test("init --tool claude installs Claude skills, CLAUDE.md and the workflow only", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   const res = init(dir, "--tool", "claude");
   assert.equal(res.status, 0, res.stderr);
-  for (const f of [".claude/sdlc.md", ".claude/commands/sdlc-review.md", "CLAUDE.md", ".github/workflows/sdlc.yml"]) {
+  for (const f of [".claude/sdlc.md", ".claude/skills/sdlc-review/SKILL.md", "CLAUDE.md", ".github/workflows/sdlc.yml"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
   assert.ok(!existsSync(join(dir, ".cursor")));
@@ -119,13 +119,38 @@ test("managed blocks keep the user's notes and are idempotent", async () => {
   assert.equal(await readFile(join(dir, "AGENTS.md"), "utf8"), first);
 });
 
-test("Claude commands do not pin an engine", async () => {
-  const dir = resolve("templates/.claude/commands");
+test("Claude skills do not pin an engine", async () => {
+  const dir = resolve("templates/.claude/skills");
   const { readdirSync } = await import("node:fs");
-  for (const f of readdirSync(dir)) {
-    const text = await readFile(join(dir, f), "utf8");
-    assert.ok(!text.includes("--engine"), f);
+  for (const d of readdirSync(dir)) {
+    const text = await readFile(join(dir, d, "SKILL.md"), "utf8");
+    assert.ok(!text.includes("--engine"), d);
   }
+});
+
+test("every sdlc-* skill is named after its folder, described, manual-only and takes arguments", async () => {
+  const dir = resolve("templates/.claude/skills");
+  const { readdirSync } = await import("node:fs");
+  const skills = readdirSync(dir).filter((d) => d.startsWith("sdlc-"));
+  assert.equal(skills.length, 9);
+  for (const d of skills) {
+    const text = await readFile(join(dir, d, "SKILL.md"), "utf8");
+    const front = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
+    assert.equal(/^name: (.+)$/m.exec(front)?.[1], d);
+    assert.match(front, /^description: .{20,}/m, d);
+    assert.match(front, /^disable-model-invocation: true$/m, d);
+    assert.match(front, /^argument-hint: /m, d);
+    assert.match(text, /\$ARGUMENTS/, d);
+  }
+});
+
+test("init tells users which old .claude/commands files the skills replace", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".claude/commands"), { recursive: true });
+  await writeFile(join(dir, ".claude/commands/sdlc-review.md"), "old");
+  const res = init(dir, "--tool", "claude");
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stderr, /replaced by skills.*\.claude\/commands\/sdlc-review\.md/);
 });
 
 test("secrets in added lines are detected and redacted", () => {
