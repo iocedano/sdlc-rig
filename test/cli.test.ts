@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { scanDiffForSecrets, redactSecrets, repoSnapshot, runTests } from "../src/context.ts";
@@ -74,11 +74,11 @@ test("init with no flag stays Cursor-only", async () => {
   assert.ok(!existsSync(join(dir, "CLAUDE.md")));
 });
 
-test("init --tool claude installs Claude commands, CLAUDE.md and the workflow only", async () => {
+test("init --tool claude installs the sdlc skill, CLAUDE.md and the workflow only", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   const res = init(dir, "--tool", "claude");
   assert.equal(res.status, 0, res.stderr);
-  for (const f of [".claude/sdlc.md", ".claude/commands/sdlc-review.md", "CLAUDE.md", ".github/workflows/sdlc.yml"]) {
+  for (const f of [".claude/skills/sdlc/SKILL.md", ".claude/settings.json", "CLAUDE.md", ".github/workflows/sdlc.yml"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
   assert.ok(!existsSync(join(dir, ".cursor")));
@@ -96,7 +96,7 @@ test("init --tool codex installs AGENTS.md only", async () => {
 test("init --tool all installs every agent's files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   assert.equal(init(dir, "--tool", "all").status, 0);
-  for (const f of [".cursor/rules/sdlc.mdc", ".claude/sdlc.md", "CLAUDE.md", "AGENTS.md"]) {
+  for (const f of [".cursor/rules/sdlc.mdc", ".claude/skills/sdlc/SKILL.md", "CLAUDE.md", "AGENTS.md"]) {
     assert.ok(existsSync(join(dir, f)), f);
   }
 });
@@ -119,13 +119,42 @@ test("managed blocks keep the user's notes and are idempotent", async () => {
   assert.equal(await readFile(join(dir, "AGENTS.md"), "utf8"), first);
 });
 
-test("Claude commands do not pin an engine", async () => {
-  const dir = resolve("templates/.claude/commands");
-  const { readdirSync } = await import("node:fs");
-  for (const f of readdirSync(dir)) {
+test("Claude templates do not pin an engine", async () => {
+  const dir = resolve("templates/.claude");
+  const { readdirSync, statSync } = await import("node:fs");
+  for (const f of readdirSync(dir, { recursive: true }).map(String)) {
+    if (!statSync(join(dir, f)).isFile()) continue;
     const text = await readFile(join(dir, f), "utf8");
     assert.ok(!text.includes("--engine"), f);
   }
+});
+
+test("init --tool claude merges sdlc permissions into the user's settings and is idempotent", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".claude"), { recursive: true });
+  const mine = { model: "opus", permissions: { allow: ["Bash(npm run lint)"], deny: ["Read(./.env)"] } };
+  await writeFile(join(dir, ".claude/settings.json"), JSON.stringify(mine));
+  assert.equal(init(dir, "--tool", "claude").status, 0);
+  const settings = JSON.parse(await readFile(join(dir, ".claude/settings.json"), "utf8"));
+  assert.equal(settings.model, "opus");
+  assert.equal(settings.permissions.allow[0], "Bash(npm run lint)");
+  assert.ok(settings.permissions.allow.includes("mcp__sdlc__sdlc_review"));
+  assert.equal(settings.permissions.deny.filter((r: string) => r === "Read(./.env)").length, 1);
+  assert.ok(settings.permissions.ask.includes("Bash(git push *)"));
+
+  const again = init(dir, "--tool", "claude");
+  assert.match(again.stderr, /up to date \.claude\/settings\.json/);
+});
+
+test("init --tool claude points out files the sdlc skill replaces", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".claude/commands"), { recursive: true });
+  await writeFile(join(dir, ".claude/sdlc.md"), "old\n");
+  await writeFile(join(dir, ".claude/commands/sdlc-review.md"), "old\n");
+  const res = init(dir, "--tool", "claude");
+  assert.equal(res.status, 0);
+  assert.match(res.stderr, /replaces these older files.*\.claude\/sdlc\.md, \.claude\/commands\/sdlc-review\.md/);
+  assert.ok(existsSync(join(dir, ".claude/sdlc.md")), "init must not delete user files");
 });
 
 test("secrets in added lines are detected and redacted", () => {
@@ -187,7 +216,7 @@ test("init --tool all installs every template file, so none is orphaned", async 
   assert.equal(init(dir, "--tool", "all").status, 0);
   const templates = resolve("templates");
   const files = readdirSync(templates, { recursive: true }).map(String).filter((f) => statSync(join(templates, f)).isFile());
-  assert.ok(files.length >= 20, `found ${files.length} templates`);
+  assert.ok(files.length >= 15, `found ${files.length} templates`);
   for (const f of files) {
     assert.ok(existsSync(join(dir, f)), f);
   }

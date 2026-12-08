@@ -92,8 +92,10 @@ cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool c
 
 This adds:
 
-- **Slash commands** in `.claude/commands/`: `/sdlc-stories`, `/sdlc-plan`, `/sdlc-review`, `/sdlc-test`, `/sdlc-security`, `/sdlc-release`, `/sdlc-pr`. Text you type after a command is passed in as the input, for example `/sdlc-plan "CSV export for invoices"`. Each command runs the CLI, opens the report, and proposes fixes for your approval.
-- **`.claude/sdlc.md`**, the workflow reference. `CLAUDE.md` imports it. If you already have a `CLAUDE.md`, your content stays; only the `sdlc-rig` block is added or updated.
+- **The `sdlc` skill** in `.claude/skills/sdlc/`. Claude loads it only when you ask for an SDLC stage ("review my changes"), or you call it as `/sdlc <stage> [input]`, for example `/sdlc plan "CSV export for invoices"`. It runs the stage through the MCP tools, reads the report, and proposes fixes for your approval. `stages.md` beside it lists each stage's inputs and report.
+- **Two subagents** in `.claude/agents/`: `sdlc-verifier` checks report findings against the code before you act on them, and `inception` does a deeper read-only onboarding pass.
+- **`.claude/settings.json`** permissions: the sdlc stages that don't run code are allowed without a prompt, `git push`, `git tag` and `npm publish` always ask, and Claude's file tools can't read `.env` files. Your own settings and rules are kept.
+- **`CLAUDE.md`**, a two-line pointer to the skill. If you already have a `CLAUDE.md`, your content stays; only the `sdlc-rig` block is added or updated.
 - **`.mcp.json`**, which registers the `sdlc` MCP server. Other servers in the file are kept.
 
 The sdlc agents call the Anthropic API themselves, so set `ANTHROPIC_API_KEY`. A Claude Code login does not cover this. Set `SDLC_ENGINE=anthropic` to make the choice explicit.
