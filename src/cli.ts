@@ -273,6 +273,25 @@ function mergeMcpConfig(existing: string | undefined, template: string): string 
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
+// .claude/settings.json may hold the user's own settings: only sdlc's permission rules are added, none removed.
+function mergeClaudeSettings(existing: string | undefined, template: string): string {
+  type Settings = { permissions?: Record<string, unknown> };
+  const wanted = JSON.parse(template) as Settings;
+  const base = existing === undefined ? {} : (JSON.parse(existing) as Settings);
+  const permissions: Record<string, unknown> = { ...(base.permissions ?? {}) };
+  for (const [key, rules] of Object.entries(wanted.permissions ?? {})) {
+    const have = Array.isArray(permissions[key]) ? (permissions[key] as string[]) : [];
+    permissions[key] = [...have, ...(rules as string[]).filter((r) => !have.includes(r))];
+  }
+  return `${JSON.stringify({ ...base, permissions }, null, 2)}\n`;
+}
+
+// Files that older versions of `sdlc init` installed for Claude Code and that the sdlc skill replaces.
+const LEGACY_CLAUDE_FILES = [
+  ".claude/sdlc.md",
+  ...["inception", "plan", "pr", "release", "review", "security", "stories", "test"].map((s) => `.claude/commands/sdlc-${s}.md`),
+];
+
 async function init(force = false, tool = "cursor") {
   if (!INIT_TOOLS.includes(tool)) throw new Error(`--tool must be one of ${INIT_TOOLS.join(", ")}`);
   // Standalone binary: templates are embedded. From source: read ./templates.
@@ -287,17 +306,22 @@ async function init(force = false, tool = "cursor") {
     const owner = toolFor(rel);
     if (tool !== "all" && owner !== "shared" && owner !== tool) continue;
     const dest = join(process.cwd(), rel);
-    if (rel.replace(/\\/g, "/").endsWith("mcp.json")) {
+    const merge = rel.replace(/\\/g, "/").endsWith("mcp.json")
+      ? mergeMcpConfig
+      : rel.replace(/\\/g, "/") === ".claude/settings.json"
+        ? mergeClaudeSettings
+        : undefined;
+    if (merge) {
       const existing = existsSync(dest) ? await readFile(dest, "utf8") : undefined;
       try {
-        const merged = mergeMcpConfig(existing, content);
+        const merged = merge(existing, content);
         if (merged === existing) {
           log(`up to date ${rel}`);
           continue;
         }
         await mkdir(dirname(dest), { recursive: true });
         await writeFile(dest, merged);
-        log(`${existing === undefined ? "added" : "updated sdlc server in"} ${rel}`);
+        log(`${existing === undefined ? "added" : "updated sdlc entries in"} ${rel}`);
       } catch {
         log(`skip ${rel} (not valid JSON; fix it and run init again)`);
       }
@@ -322,6 +346,10 @@ async function init(force = false, tool = "cursor") {
     await mkdir(dirname(dest), { recursive: true });
     await writeFile(dest, content);
     log(`added ${rel}`);
+  }
+  if (tool === "claude" || tool === "all") {
+    const legacy = LEGACY_CLAUDE_FILES.filter((f) => existsSync(join(process.cwd(), f)));
+    if (legacy.length) log(`note: the sdlc skill replaces these older files; delete them unless you changed them: ${legacy.join(", ")}`);
   }
   if ((tool === "claude" || tool === "all") && !process.env["ANTHROPIC_API_KEY"]) {
     log("note: sdlc calls the Anthropic API itself; set ANTHROPIC_API_KEY (a Claude Code login does not cover it)");
