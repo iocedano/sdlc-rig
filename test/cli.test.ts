@@ -85,10 +85,19 @@ test("init --tool claude installs the sdlc skill, CLAUDE.md and the workflow onl
   assert.ok(!existsSync(join(dir, "AGENTS.md")));
 });
 
-test("init --tool codex installs AGENTS.md only", async () => {
+test("init --tool codex installs AGENTS.md, the shared .agents skill and the Codex config", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   assert.equal(init(dir, "--tool", "codex").status, 0);
-  assert.ok(existsSync(join(dir, "AGENTS.md")));
+  for (const f of [
+    "AGENTS.md",
+    ".agents/skills/sdlc/SKILL.md",
+    ".agents/skills/sdlc/stages.md",
+    ".codex/config.toml",
+    ".codex/agents/sdlc-verifier.toml",
+    ".codex/agents/sdlc-inception.toml",
+  ]) {
+    assert.ok(existsSync(join(dir, f)), f);
+  }
   assert.ok(!existsSync(join(dir, ".claude")));
   assert.ok(!existsSync(join(dir, ".cursor")));
 });
@@ -117,6 +126,36 @@ test("managed blocks keep the user's notes and are idempotent", async () => {
   const again = init(dir, "--tool", "codex", "--force");
   assert.match(again.stderr, /up to date AGENTS.md/);
   assert.equal(await readFile(join(dir, "AGENTS.md"), "utf8"), first);
+});
+
+test("init --tool codex keeps the user's Codex config and is idempotent", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".codex"), { recursive: true });
+  await writeFile(join(dir, ".codex/config.toml"), 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "other"\n');
+  assert.equal(init(dir, "--tool", "codex").status, 0);
+  const first = await readFile(join(dir, ".codex/config.toml"), "utf8");
+  assert.ok(first.startsWith('model = "gpt-5"'), first);
+  assert.match(first, /\[mcp_servers\.other\]/);
+  assert.equal(first.split("[mcp_servers.sdlc]").length - 1, 1);
+
+  assert.match(init(dir, "--tool", "codex").stderr, /up to date .codex\/config.toml/);
+  assert.equal(await readFile(join(dir, ".codex/config.toml"), "utf8"), first);
+});
+
+test("init --tool codex leaves a user-defined sdlc server alone", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".codex"), { recursive: true });
+  const mine = '[mcp_servers.sdlc]\ncommand = "sdlc"\nargs = ["mcp"]\n';
+  await writeFile(join(dir, ".codex/config.toml"), mine);
+  const res = init(dir, "--tool", "codex");
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stderr, /skip .codex\/config.toml/);
+  assert.equal(await readFile(join(dir, ".codex/config.toml"), "utf8"), mine);
+});
+
+test("stage tables in the templates match the MCP tools", async () => {
+  const { syncStageTables } = await import("../scripts/sync-templates.ts");
+  assert.deepEqual(await syncStageTables(false), [], "run `npm run templates`");
 });
 
 test("Claude templates do not pin an engine", async () => {

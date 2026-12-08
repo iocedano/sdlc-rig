@@ -1,0 +1,15 @@
+# sdlc:start
+# Managed by `sdlc init`. Codex loads a project .codex/config.toml only in trusted projects.
+[mcp_servers.sdlc]
+command = "npx"
+args = ["--no", "sdlc", "mcp"]
+# Stages call a model and can take minutes.
+tool_timeout_sec = 600
+
+# These two run the project's test command, so ask first.
+[mcp_servers.sdlc.tools.sdlc_test]
+approval_mode = "prompt"
+
+[mcp_servers.sdlc.tools.sdlc_pr]
+approval_mode = "prompt"
+# sdlc:end

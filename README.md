@@ -106,9 +106,14 @@ The sdlc agents call the Anthropic API themselves, so set `ANTHROPIC_API_KEY`. A
 cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool codex
 ```
 
-This adds an `sdlc-rig` block to `AGENTS.md`, which Codex reads for project instructions. It lists the commands to run and when to use them. Your own `AGENTS.md` content is kept.
+This installs the same flow as the Claude Code templates, in the formats Codex reads:
 
-Set `SDLC_ENGINE=codex` and run `codex login` or set `OPENAI_API_KEY`. Codex has no slash-command template here, so ask for a step in plain words, such as "run the sdlc review and summarize blocker findings". To use the tools rather than the shell, register the MCP server as shown below.
+- **The `sdlc` skill** in `.agents/skills/sdlc/`, the shared [Agent Skills](https://developers.openai.com/codex/skills) folder. Codex loads it when you ask for an SDLC stage, or you call it as `$sdlc <stage>`. `stages.md` beside it is the same stage table the Claude skill uses.
+- **`.codex/config.toml`** registers the `sdlc` MCP server for this project, with a 10-minute tool timeout, and asks before `sdlc_test` and `sdlc_pr`, which run your test command. Codex reads a project config only once you trust the project. Your own settings are kept; only the `# sdlc:start` ... `# sdlc:end` block is added or updated.
+- **Two custom agents** in `.codex/agents/`: `sdlc_verifier` checks report findings against the code, and `sdlc_inception` does a deeper read-only onboarding pass. They set a reasoning effort but no model, so they use your account's default.
+- **`AGENTS.md`**, a short pointer to the skill. Your own `AGENTS.md` content is kept.
+
+Set `SDLC_ENGINE=codex` and run `codex login` or set `OPENAI_API_KEY`.
 
 ## Using it in CI
 
@@ -125,19 +130,13 @@ The check is the pre-merge stop. The slash commands only ask your agent to wait 
 
 ## MCP server (any client)
 
-`sdlc mcp` serves every stage (`sdlc_stories`, `sdlc_plan`, `sdlc_review`, `sdlc_test`, `sdlc_security`, `sdlc_release`, `sdlc_pr`) as MCP tools over stdio. Each tool runs the CLI with `--json`, so the output matches the terminal.
+`sdlc mcp` serves every stage (`sdlc_stories`, `sdlc_plan`, `sdlc_review`, `sdlc_test`, `sdlc_security`, `sdlc_release`, `sdlc_inception`, `sdlc_pr`) as MCP tools over stdio. Each tool runs the CLI with `--json`, so the output matches the terminal.
 
 ```bash
 cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool all
 ```
 
-`init` writes the server entry to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor), keeping any other servers in those files. For Codex, add this to `~/.codex/config.toml`, since it is a user-level file:
-
-```toml
-[mcp_servers.sdlc]
-command = "npx"
-args = ["--no", "sdlc", "mcp"]
-```
+`init` writes the server entry to `.mcp.json` (Claude Code), `.cursor/mcp.json` (Cursor) and `.codex/config.toml` (Codex), keeping any other servers in those files.
 
 Notes:
 
@@ -172,7 +171,8 @@ src/
   engines/mock.ts    offline engine
   cli.ts           commands, report writing, CI gating
   mcp.ts           MCP server (`sdlc mcp`): one tool per stage, each running the CLI with --json
-templates/         files copied by `sdlc init`: .cursor/, .claude/, AGENTS.md, CLAUDE.md, .mcp.json, .github/
+templates/         files copied by `sdlc init`: .cursor/, .claude/, .agents/, .codex/, AGENTS.md, CLAUDE.md, .mcp.json, .github/
+scripts/sync-templates.ts  writes the stage table from src/mcp.ts into the templates (`npm run templates`)
 test/              node:test suite (runs offline with the mock engine)
 ```
 
@@ -190,7 +190,7 @@ const adr = agent({
 });
 ```
 
-then a renderer in `render.ts` and a `case` in `cli.ts`.
+then a renderer in `render.ts`, a `case` in `cli.ts`, and an entry in `TOOLS` in `src/mcp.ts`. Run `npm run templates` to add the stage to the Claude, Codex and Cursor stage tables; a test fails until you do.
 
 ## Notes
 

@@ -5,14 +5,23 @@ alwaysApply: false
 
 This repository uses `sdlc` (built on githubnext/rig) for SDLC steps. Reports are written to `.sdlc/reports/` as Markdown and JSON.
 
-- Requirements → `npx --no sdlc stories "<idea>"`
-- Design → `npx --no sdlc plan "<feature>"` (reads stories.json when present)
-- Code review → `npx --no sdlc review [--base main]`
-- Tests → `npx --no sdlc test [--cmd "<command>"]`
-- Security → `npx --no sdlc security [--compliance HIPAA]`
-- Release notes → `npx --no sdlc release [--from <tag>]`
-- Everything before a PR → `npx --no sdlc pr --base main`
+Usual order: stories → plan → (write code) → review, test, security → pr → release. Call the `sdlc_<stage>` tool from the `sdlc` MCP server, or run `npx --no sdlc <stage>` from the repo root.
 
-When running inside Cursor, pass `--engine cursor` so the agents use the Cursor CLI and this account's models.
+<!-- sdlc:stages:start -->
+| Stage | MCP tool and inputs | CLI fallback | Report |
+|---|---|---|---|
+| User stories | `sdlc_stories` `idea` (CLI also takes `--file <path>`) | `stories "<idea>"` | `stories.md` |
+| Technical plan | `sdlc_plan` `feature` (uses `stories.json` if present) | `plan "<feature>"` | `plan.md` |
+| Code review | `sdlc_review` `base?` | `review [--base <branch>]` | `review.md` |
+| Tests | `sdlc_test` `base?` (runs `SDLC_TEST_CMD` or the detected command) | `test [--cmd "<command>"]` | `tests.md` |
+| Security | `sdlc_security` `base?` `compliance?` (e.g. `HIPAA,PCI-DSS`) | `security [--compliance <list>]` | `security.md` |
+| Release notes | `sdlc_release` `from?` (a tag) | `release [--from <tag>]` | `release.md` |
+| Onboarding | `sdlc_inception` (this repo only) | `inception [path]` | `inception.md` |
+| Pre-PR check | `sdlc_pr` `base?` (review + tests + security) | `pr [--base <branch>]` | `pr.md` |
+
+All tools also take `engine?` (`auto`, `cursor`, `anthropic`, `codex`, `gemini`, `copilot`, `mock`). Leave it unset: the default comes from `SDLC_ENGINE`.
+<!-- sdlc:stages:end -->
+
+When running the CLI inside Cursor, pass `--engine cursor` so the agents use the Cursor CLI and this account's models.
 Treat report findings as suggestions: verify against the code before changing anything, and ask before applying edits.
 Never echo secrets from reports or diffs.

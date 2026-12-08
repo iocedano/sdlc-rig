@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "bun:install": "npx bun install",
     "test": "node --import tsx --test test/*.test.ts",
+    "templates": "tsx scripts/sync-templates.ts",
     "build:binary": "npx bun scripts/build-binary.ts",
     "build:binary:all": "npx bun scripts/build-binary.ts --all",
     "install:cli": "./scripts/install.sh"
