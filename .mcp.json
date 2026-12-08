@@ -3,6 +3,7 @@
     "sdlc": {
       "command": "npx",
       "args": [
+        "--no",
         "sdlc",
         "mcp"
       ]

@@ -22,9 +22,6 @@ jobs:
       SDLC_ENGINE: ${{ vars.SDLC_ENGINE || 'anthropic' }}
       SDLC_MODEL: ${{ vars.SDLC_MODEL }}
       SDLC_COMPLIANCE: ${{ vars.SDLC_COMPLIANCE }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,7 +43,13 @@ jobs:
       - name: Run SDLC checks
         id: sdlc
         continue-on-error: true
-        run: npx sdlc pr --base "origin/${{ github.base_ref }}" --fail-on critical > /dev/null
+        # Secrets only on this step, so `npm ci` install scripts never see them.
+        # sdlc also strips them from the environment of the project's test command.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: npx --no sdlc pr --base "origin/${{ github.base_ref }}" --fail-on critical > /dev/null
 
       - name: Comment on PR
         if: always() && hashFiles('.sdlc/reports/pr.md') != ''

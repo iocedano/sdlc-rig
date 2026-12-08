@@ -22,6 +22,8 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 | `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), plus the GitHub Actions workflow | — |
 | `sdlc mcp` | Serves every stage as MCP tools over stdio, for Claude Code, Cursor and Codex | — |
 
+Commands and templates run `npx --no sdlc`, which uses the copy installed in the project (or globally) and refuses to download anything. A plain `npx sdlc` would install an unrelated npm package called `sdlc` when sdlc-rig is missing.
+
 Reports go to `.sdlc/reports/` (change with `--out`). `--json` prints JSON; `--fail-on critical|high|medium` exits 1 for CI gating.
 
 ## Install
@@ -36,7 +38,7 @@ Three ways, pick one:
 ./scripts/install.sh --wrapper
 
 # 3. npm
-npm install && npm link           # or per project: npm i -D github:<you>/sdlc-rig, then `npx sdlc`
+npm install && npm link           # or per project: npm i -D github:<you>/sdlc-rig, then `npx --no sdlc`
 ```
 
 `./scripts/install.sh --uninstall` removes the command and the PATH line. Set `SDLC_INSTALL_DIR` to install somewhere other than `~/.local/bin`.
@@ -85,7 +87,7 @@ You need the Cursor CLI installed and logged in (`curl https://cursor.com/instal
 ## Using it in Claude Code
 
 ```bash
-cd your-project && npx sdlc init --tool claude
+cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool claude
 ```
 
 This adds:
@@ -99,7 +101,7 @@ The sdlc agents call the Anthropic API themselves, so set `ANTHROPIC_API_KEY`. A
 ## Using it in Codex
 
 ```bash
-cd your-project && npx sdlc init --tool codex
+cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool codex
 ```
 
 This adds an `sdlc-rig` block to `AGENTS.md`, which Codex reads for project instructions. It lists the commands to run and when to use them. Your own `AGENTS.md` content is kept.
@@ -117,12 +119,14 @@ Configure in the repo settings:
 
 The workflow assumes `sdlc-rig` is a devDependency of the project (`npm i -D github:<you>/sdlc-rig`).
 
+The check is the pre-merge stop. The slash commands only ask your agent to wait for approval, and nothing enforces that, so make the `sdlc` check required in the branch protection rules for your default branch. Otherwise a PR with critical findings can still be merged.
+
 ## MCP server (any client)
 
 `sdlc mcp` serves every stage (`sdlc_stories`, `sdlc_plan`, `sdlc_review`, `sdlc_test`, `sdlc_security`, `sdlc_release`, `sdlc_pr`) as MCP tools over stdio. Each tool runs the CLI with `--json`, so the output matches the terminal.
 
 ```bash
-cd your-project && npm i -D github:<you>/sdlc-rig && npx sdlc init --tool all
+cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool all
 ```
 
 `init` writes the server entry to `.mcp.json` (Claude Code) and `.cursor/mcp.json` (Cursor), keeping any other servers in those files. For Codex, add this to `~/.codex/config.toml`, since it is a user-level file:
@@ -130,7 +134,7 @@ cd your-project && npm i -D github:<you>/sdlc-rig && npx sdlc init --tool all
 ```toml
 [mcp_servers.sdlc]
 command = "npx"
-args = ["sdlc", "mcp"]
+args = ["--no", "sdlc", "mcp"]
 ```
 
 Notes:
@@ -150,9 +154,9 @@ Notes:
 | `SDLC_TIMEOUT_MS` | `300000` | Per-agent timeout |
 | `RIG_DEBUG` | — | Rig's JSONL debug logs, e.g. `RIG_DEBUG=agent` |
 | `SDLC_NO_DOTENV` | — | `1` disables `.env` loading |
-| `SDLC_DOTENV_ALL` | — | `1` loads every `.env` key, not only sdlc ones |
+| `SDLC_DOTENV_ALL` | — | `1` loads every `.env` key, not only sdlc ones. Only honored from the shell |
 
-Settings and API keys can also live in the project's `.env` (and `.env.local`, which overrides it). sdlc looks in the current folder and its parents up to the git root, loads only sdlc-related keys (`SDLC_*`, `ANTHROPIC_*`, `OPENAI_*`, `CODEX_*`, `CURSOR_*`, `GEMINI_*`, `COPILOT_*`, `RIG_*`, `GOOGLE_API_KEY`, `GITHUB_TOKEN`) so app settings don't leak into your test run, and never overrides variables already set in the shell. Use `--dotenv <file>` for another file or `--no-dotenv` to skip it.
+Settings and API keys can also live in the project's `.env` (and `.env.local`, which overrides it). sdlc looks in the current folder and its parents up to the git root, loads only sdlc-related keys (`SDLC_*`, `ANTHROPIC_*`, `OPENAI_*`, `CODEX_*`, `CURSOR_*`, `GEMINI_*`, `COPILOT_*`, `RIG_*`, `GOOGLE_API_KEY`, `GITHUB_TOKEN`) so app settings don't leak into your test run, and never overrides variables already set in the shell. Keys that pick binaries, flags or endpoints (`*_BIN`, `*_ARGS`, `*_BASE_URL`, `*_API_URL`, `*_ENDPOINT`, `*_HOST`, `NODE_OPTIONS`, `PATH`, `SDLC_DOTENV_ALL`) are never read from a `.env` file, so a cloned repo can't send your API key elsewhere or swap the CLI that runs; set those in your shell. Your test command runs without the sdlc API keys in its environment. Use `--dotenv <file>` for another file or `--no-dotenv` to skip it.
 
 ## Project layout
 

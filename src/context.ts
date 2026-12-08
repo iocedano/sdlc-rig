@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { isSdlcKey } from "./dotenv.ts";
 
 const execFileAsync = promisify(execFile);
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -98,7 +99,7 @@ export async function repoSnapshot(extraFiles: string[] = [], cwd = process.cwd(
   const keyFiles: Record<string, string> = {};
   for (const file of [...KEY_FILES, ...extraFiles]) {
     const content = await readOptional(join(cwd, file));
-    if (content) keyFiles[file] = truncate(content, LIMITS.file, file);
+    if (content) keyFiles[file] = truncate(redactSecrets(content), LIMITS.file, file);
   }
   return { tree, keyFiles };
 }
@@ -124,13 +125,15 @@ export type TestRun = { command: string; exitCode: number; output: string; ran: 
 export function runTests(command: string | undefined, cwd = process.cwd()): Promise<TestRun> {
   if (!command) return Promise.resolve({ command: "", exitCode: -1, output: "", ran: false });
   return new Promise((resolve) => {
-    const child = spawn(command, { cwd, shell: true, env: { ...process.env, CI: "1", FORCE_COLOR: "0" } });
+    // The project's tests don't get sdlc's model credentials.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !isSdlcKey(key)));
+    const child = spawn(command, { cwd, shell: true, env: { ...env, CI: "1", FORCE_COLOR: "0" } });
     let output = "";
     child.stdout.on("data", (c) => (output += c));
     child.stderr.on("data", (c) => (output += c));
     child.on("close", (code) =>
       // Keep the tail: failures and summaries are usually at the end.
-      resolve({ command, exitCode: code ?? 1, output: output.slice(-LIMITS.testOutput), ran: true }),
+      resolve({ command, exitCode: code ?? 1, output: redactSecrets(output.slice(-LIMITS.testOutput)), ran: true }),
     );
     child.on("error", (err) => resolve({ command, exitCode: 127, output: String(err), ran: true }));
   });
@@ -146,6 +149,9 @@ export const SECRET_PATTERNS: Array<[string, RegExp]> = [
   ["Google API key", /AIza[0-9A-Za-z_-]{35}/],
   ["Stripe key", /sk_live_[0-9a-zA-Z]{24,}/],
   ["Generic secret assignment", /(api[_-]?key|secret|passw(or)?d|token)\s*[:=]\s*['"][^'"\s]{12,}['"]/i],
+  // Unquoted env-style assignment (.env, shell, CI logs): UPPER_CASE name, value with no dots or parentheses,
+  // so code like `API_KEY = process.env.API_KEY` is not flagged.
+  ["Env secret assignment", /\b[A-Z0-9_]*(?:API_?KEY|SECRET|PASSW(?:OR)?D|TOKEN)[A-Z0-9_]*\s*=\s*[A-Za-z0-9_\-+/=]{12,}(?![\w.(])/],
 ];
 
 /** Scan only lines added in the diff, and redact the match so secrets never reach the LLM. */

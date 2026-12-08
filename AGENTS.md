@@ -5,14 +5,14 @@ This repository uses `sdlc` (built on githubnext/rig) for SDLC steps. Reports go
 
 Run these from the repo root when asked:
 
-- Stories: `npx sdlc stories "<idea>"`, then read `.sdlc/reports/stories.md`
-- Plan: `npx sdlc plan "<feature>"`, then read `.sdlc/reports/plan.md`
-- Review: `npx sdlc review [--base main]`, then read `.sdlc/reports/review.md`
-- Tests: `npx sdlc test [--cmd "<command>"]`
-- Security: `npx sdlc security [--compliance HIPAA]`
-- Onboarding to a repo: `npx sdlc inception [path]`
-- Release notes: `npx sdlc release [--from <tag>]`
-- Before a PR: `npx sdlc pr --base main`
+- Stories: `npx --no sdlc stories "<idea>"`, then read `.sdlc/reports/stories.md`
+- Plan: `npx --no sdlc plan "<feature>"`, then read `.sdlc/reports/plan.md`
+- Review: `npx --no sdlc review [--base main]`, then read `.sdlc/reports/review.md`
+- Tests: `npx --no sdlc test [--cmd "<command>"]`
+- Security: `npx --no sdlc security [--compliance HIPAA]`
+- Onboarding to a repo: `npx --no sdlc inception [path]`
+- Release notes: `npx --no sdlc release [--from <tag>]`
+- Before a PR: `npx --no sdlc pr --base main`
 
 The engine comes from `SDLC_ENGINE` (`anthropic` or `codex`). Codex needs `codex login` or `OPENAI_API_KEY`.
 
