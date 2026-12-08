@@ -1,0 +1,26 @@
+---
+name: sdlc
+description: Run sdlc-rig SDLC stages in this repo and act on their reports. Use for user stories, a technical plan, code review, tests, a security review, release notes, a pre-PR go/no-go check, or onboarding to the repo. Not for general coding questions.
+---
+
+# sdlc-rig
+
+Stages, in the usual order: `stories` → `plan` → (write code) → `review`, `test`, `security` → `pr` → `release`. `inception` onboards you to the repo. Run only the stage the user asked for. If they named none, ask.
+
+## Running a stage
+
+Call the `sdlc_<stage>` tool from the `sdlc` MCP server. It takes typed inputs and returns the report summary. If the server is not available, run the CLI from the repo root instead: `npx --no sdlc <stage> ...`. Never paste the user's text into a shell command unquoted. Inputs, flags and report paths for each stage are in [stages.md](stages.md).
+
+To review a whole branch rather than uncommitted changes, pass the repo's default branch as `base` (`git symbolic-ref --short refs/remotes/origin/HEAD` names it). Don't assume `main`.
+
+The stages call a model API themselves. The engine comes from `SDLC_ENGINE`: `codex` uses `codex login` or `OPENAI_API_KEY`, `anthropic` needs `ANTHROPIC_API_KEY`. If a stage fails on a missing key, tell the user. Don't go looking for keys.
+
+## Acting on a report
+
+- Findings are suggestions from another model. For review and security reports with more than a few findings, spawn the `sdlc_verifier` agent on the report and work from what it confirms.
+- Lead with the result: blockers and high severity first, with `file:line`.
+- Propose fixes as edits. Apply them only after the user agrees.
+- Never print secret values. A leaked secret must be rotated, not just deleted.
+- `stories` ends with open questions: get answers before `plan`.
+- `release` only drafts notes. Add them to `CHANGELOG.md` when the user approves. Don't tag, push, bump versions or publish unless asked.
+- After `inception`, offer the `sdlc_inception` agent for a deeper read-only pass.

@@ -251,18 +251,32 @@ function toolFor(rel: string): "cursor" | "claude" | "codex" | "shared" {
   const p = rel.replace(/\\/g, "/");
   if (p.startsWith(".cursor/")) return "cursor";
   if (p.startsWith(".claude/") || p === "CLAUDE.md" || p === ".mcp.json") return "claude";
-  if (p.startsWith(".codex/") || p === "AGENTS.md") return "codex";
+  if (p.startsWith(".codex/") || p.startsWith(".agents/") || p === "AGENTS.md") return "codex";
   return "shared";
 }
 
-// AGENTS.md and CLAUDE.md are shared with the user's own notes: only the sdlc block is owned by sdlc.
-function mergeManagedBlock(existing: string | undefined, template: string): string {
-  const block = template.slice(template.indexOf(BLOCK_START), template.indexOf(BLOCK_END) + BLOCK_END.length);
+// TOML has no HTML comments, so .codex/config.toml marks its block with "#" comments.
+const TOML_START = "# sdlc:start";
+const TOML_END = "# sdlc:end";
+
+// AGENTS.md, CLAUDE.md and .codex/config.toml are shared with the user's own content:
+// only the sdlc block is owned by sdlc.
+function mergeManagedBlock(existing: string | undefined, template: string, start = BLOCK_START, end = BLOCK_END): string {
+  const block = template.slice(template.indexOf(start), template.indexOf(end) + end.length);
   if (existing === undefined) return template;
-  const s = existing.indexOf(BLOCK_START);
-  const e = existing.indexOf(BLOCK_END);
-  if (s !== -1 && e > s) return existing.slice(0, s) + block + existing.slice(e + BLOCK_END.length);
+  const s = existing.indexOf(start);
+  const e = existing.indexOf(end);
+  if (s !== -1 && e > s) return existing.slice(0, s) + block + existing.slice(e + end.length);
   return `${existing.trimEnd()}\n\n${block}\n`;
+}
+
+// Appending the block is valid TOML only if the user's file does not define the sdlc server itself.
+function mergeCodexConfig(existing: string | undefined, template: string): string {
+  const outside = existing?.replace(/# sdlc:start[\s\S]*?# sdlc:end/, "") ?? "";
+  if (/^\s*\[mcp_servers\.sdlc[\].]/m.test(outside)) {
+    throw new Error("defines [mcp_servers.sdlc] outside the sdlc block; remove it and run init again");
+  }
+  return mergeManagedBlock(existing, template, TOML_START, TOML_END);
 }
 
 // .mcp.json and .cursor/mcp.json may hold the user's other servers: only the sdlc entry is set.
@@ -306,11 +320,14 @@ async function init(force = false, tool = "cursor") {
     const owner = toolFor(rel);
     if (tool !== "all" && owner !== "shared" && owner !== tool) continue;
     const dest = join(process.cwd(), rel);
-    const merge = rel.replace(/\\/g, "/").endsWith("mcp.json")
+    const posix = rel.replace(/\\/g, "/");
+    const merge = posix.endsWith("mcp.json")
       ? mergeMcpConfig
-      : rel.replace(/\\/g, "/") === ".claude/settings.json"
+      : posix === ".claude/settings.json"
         ? mergeClaudeSettings
-        : undefined;
+        : posix === ".codex/config.toml"
+          ? mergeCodexConfig
+          : undefined;
     if (merge) {
       const existing = existsSync(dest) ? await readFile(dest, "utf8") : undefined;
       try {
@@ -322,8 +339,9 @@ async function init(force = false, tool = "cursor") {
         await mkdir(dirname(dest), { recursive: true });
         await writeFile(dest, merged);
         log(`${existing === undefined ? "added" : "updated sdlc entries in"} ${rel}`);
-      } catch {
-        log(`skip ${rel} (not valid JSON; fix it and run init again)`);
+      } catch (err) {
+        const why = posix.endsWith(".json") ? "not valid JSON; fix it and run init again" : (err as Error).message;
+        log(`skip ${rel} (${why})`);
       }
       continue;
     }

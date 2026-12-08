@@ -46,7 +46,13 @@ const engineArgs = (engine?: string) => (engine ? ["--engine", engine] : []);
 
 type ToolSpec = {
   name: string;
+  // Row label in the generated stage tables (see stageTable).
+  title: string;
   description: string;
+  // CLI fallback usage, without the `npx --no sdlc` prefix.
+  cli: string;
+  // Extra hint for the stage table, if the inputs alone don't say enough.
+  note?: string;
   // Keys match the tool's input schema.
   input: Record<string, z.ZodType>;
   // Builds the CLI arguments from validated input.
@@ -58,6 +64,9 @@ type ToolSpec = {
 const TOOLS: ToolSpec[] = [
   {
     name: "sdlc_stories",
+    title: "User stories",
+    cli: 'stories "<idea>"',
+    note: "CLI also takes `--file <path>`",
     description: "Turn an idea into an epic and INVEST user stories with acceptance criteria and open questions.",
     input: { idea: z.string().min(1).describe("The feature idea or requirement."), engine: engineField },
     args: (i) => ["stories", "--json", ...engineArgs(i.engine), "--", i.idea!],
@@ -65,6 +74,9 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "sdlc_plan",
+    title: "Technical plan",
+    cli: 'plan "<feature>"',
+    note: "uses `stories.json` if present",
     description: "Technical design and task breakdown for a feature, grounded in this repository. Uses stories.json when present.",
     input: { feature: z.string().min(1).describe("The feature to design."), engine: engineField },
     args: (i) => ["plan", "--json", ...engineArgs(i.engine), "--", i.feature!],
@@ -72,6 +84,8 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "sdlc_review",
+    title: "Code review",
+    cli: "review [--base <branch>]",
     description: "Code review of the current diff, with severity, file:line and suggested fixes.",
     input: { base: baseField, engine: engineField },
     args: (i) => ["review", "--json", ...engineArgs(i.engine), ...(i.base ? ["--base", i.base] : [])],
@@ -81,6 +95,9 @@ const TOOLS: ToolSpec[] = [
     // The test command is not an input: an MCP client must not choose what gets executed.
     // The CLI still uses SDLC_TEST_CMD or the detected command.
     name: "sdlc_test",
+    title: "Tests",
+    cli: 'test [--cmd "<command>"]',
+    note: "runs `SDLC_TEST_CMD` or the detected command",
     description: "Run the project's tests, explain failures and propose missing tests. Uses SDLC_TEST_CMD or the detected test command.",
     input: { base: baseField, engine: engineField },
     args: (i) => ["test", "--json", ...engineArgs(i.engine), ...(i.base ? ["--base", i.base] : [])],
@@ -88,6 +105,9 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "sdlc_security",
+    title: "Security",
+    cli: "security [--compliance <list>]",
+    note: "e.g. `HIPAA,PCI-DSS`",
     description: "Security review of the diff: secret scan, dependency audit, OWASP/CWE review and optional compliance notes.",
     input: {
       base: baseField,
@@ -105,6 +125,9 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "sdlc_release",
+    title: "Release notes",
+    cli: "release [--from <tag>]",
+    note: "a tag",
     description: "Propose a SemVer bump and user-facing release notes since the last tag. Does not tag or publish.",
     input: { from: z.string().optional().describe("Tag to start from, e.g. v1.2.0."), engine: engineField },
     args: (i) => ["release", "--json", ...engineArgs(i.engine), ...(i.from ? ["--from", i.from] : [])],
@@ -114,6 +137,9 @@ const TOOLS: ToolSpec[] = [
     // No path input: an MCP client must not choose which directory is read and sent to the model.
     // It analyzes the project the server runs in.
     name: "sdlc_inception",
+    title: "Onboarding",
+    cli: "inception [path]",
+    note: "this repo only",
     description: "Onboarding report for this repository: stack, structure, entry points and a read-only baseline security audit (secrets, .gitignore, env files, dependency audit).",
     input: { engine: engineField },
     args: (i) => ["inception", "--json", ...engineArgs(i.engine)],
@@ -121,12 +147,38 @@ const TOOLS: ToolSpec[] = [
   },
   {
     name: "sdlc_pr",
+    title: "Pre-PR check",
+    cli: "pr [--base <branch>]",
+    note: "review + tests + security",
     description: "Review, tests and security in parallel, combined into one go / no-go report for a pull request.",
     input: { base: baseField, engine: engineField },
     args: (i) => ["pr", "--json", ...engineArgs(i.engine), ...(i.base ? ["--base", i.base] : [])],
     report: ".sdlc/reports/pr.md",
   },
 ];
+
+/**
+ * The stage table that the agent templates embed (Claude, Codex/.agents, Cursor),
+ * so the stage list has one source. scripts/sync-templates.ts writes it into the
+ * templates and test/templates.test.ts fails when they are out of date.
+ */
+export function stageTable(): string {
+  const rows = TOOLS.map((t) => {
+    const inputs = Object.keys(t.input)
+      .filter((k) => k !== "engine")
+      .map((k) => `\`${k}${t.input[k]!.isOptional() ? "?" : ""}\``)
+      .join(" ");
+    const tool = [`\`${t.name}\``, inputs, t.note ? `(${t.note})` : ""].filter(Boolean).join(" ");
+    return `| ${t.title} | ${tool} | \`${t.cli}\` | \`${t.report.replace(".sdlc/reports/", "")}\` |`;
+  });
+  return [
+    "| Stage | MCP tool and inputs | CLI fallback | Report |",
+    "|---|---|---|---|",
+    ...rows,
+    "",
+    "All tools also take `engine?` (`" + ENGINES.join("`, `") + "`). Leave it unset: the default comes from `SDLC_ENGINE`.",
+  ].join("\n");
+}
 
 function textResult(text: string, isError = false) {
   const clipped = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n\n[output truncated; see the report file]` : text;
