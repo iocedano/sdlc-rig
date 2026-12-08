@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { scanDiffForSecrets, redactSecrets } from "../src/context.ts";
+import { scanDiffForSecrets, redactSecrets, repoSnapshot, runTests } from "../src/context.ts";
 
 const BIN = resolve("bin/sdlc.mjs");
 
@@ -134,13 +134,41 @@ test("secrets in added lines are detected and redacted", () => {
   assert.ok(!redactSecrets(diff).includes("ABCDEFGHIJKLMNOP"));
 });
 
+test("unquoted env-style secrets are redacted, code that reads env vars is not", () => {
+  const text = "+ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnop\n+export DB_PASSWORD=hunter2hunter2hunter2\n+const API_KEY = process.env.API_KEY;";
+  const out = redactSecrets(text);
+  assert.ok(!out.includes("abcdefghijklmnop"), out);
+  assert.ok(!out.includes("hunter2hunter2"), out);
+  assert.ok(out.includes("process.env.API_KEY"), out);
+  assert.equal(scanDiffForSecrets("+++ b/.env\n" + text).length, 2);
+});
+
+test("key files and test output are redacted; tests don't get sdlc API keys", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-redact-"));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  await writeFile(join(dir, "docker-compose.yml"), "environment:\n  - STRIPE_SECRET=fakevalueabcdefghijklmnop\n");
+  const snap = await repoSnapshot([], dir);
+  assert.ok(!snap.keyFiles["docker-compose.yml"]!.includes("abcdefghijklmnop"), snap.keyFiles["docker-compose.yml"]);
+
+  const saved = process.env["ANTHROPIC_API_KEY"];
+  process.env["ANTHROPIC_API_KEY"] = "sk-ant-should-not-leak";
+  try {
+    const run = await runTests('echo "key=[$ANTHROPIC_API_KEY]"; echo SERVICE_TOKEN=fakeabcdefghijklmnopqrstuvwxyz0123456789', dir);
+    assert.match(run.output, /key=\[\]/);
+    assert.ok(!run.output.includes("abcdefghijklmnopqrstuvwxyz0123456789"), run.output);
+  } finally {
+    if (saved === undefined) delete process.env["ANTHROPIC_API_KEY"];
+    else process.env["ANTHROPIC_API_KEY"] = saved;
+  }
+});
+
 test("init --tool claude adds the sdlc MCP server and keeps the user's other servers", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   await writeFile(join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { docs: { command: "docs-mcp" } } }));
   assert.equal(init(dir, "--tool", "claude").status, 0);
   const config = JSON.parse(await readFile(join(dir, ".mcp.json"), "utf8"));
   assert.deepEqual(config.mcpServers.docs, { command: "docs-mcp" });
-  assert.deepEqual(config.mcpServers.sdlc, { command: "npx", args: ["sdlc", "mcp"] });
+  assert.deepEqual(config.mcpServers.sdlc, { command: "npx", args: ["--no", "sdlc", "mcp"] });
 
   const again = init(dir, "--tool", "claude");
   assert.match(again.stderr, /up to date \.mcp\.json/);

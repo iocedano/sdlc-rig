@@ -4,14 +4,14 @@ This repository uses `sdlc` (built on githubnext/rig) for SDLC steps. Reports go
 
 Run these from the repo root:
 
-- Requirements: `npx sdlc stories "<idea>"`
-- Design: `npx sdlc plan "<feature>"` (reads stories.json when present)
-- Code review: `npx sdlc review [--base main]`
-- Tests: `npx sdlc test [--cmd "<command>"]`
-- Security: `npx sdlc security [--compliance HIPAA]`
-- Onboarding to a repo: `npx sdlc inception [path]`
-- Release notes: `npx sdlc release [--from <tag>]`
-- Everything before a PR: `npx sdlc pr --base main`
+- Requirements: `npx --no sdlc stories "<idea>"`
+- Design: `npx --no sdlc plan "<feature>"` (reads stories.json when present)
+- Code review: `npx --no sdlc review [--base main]`
+- Tests: `npx --no sdlc test [--cmd "<command>"]`
+- Security: `npx --no sdlc security [--compliance HIPAA]`
+- Onboarding to a repo: `npx --no sdlc inception [path]`
+- Release notes: `npx --no sdlc release [--from <tag>]`
+- Everything before a PR: `npx --no sdlc pr --base main`
 
 The engine comes from `SDLC_ENGINE` in `.env` or the shell (`anthropic` or `codex`). The sdlc agents call the model API directly, so they need `ANTHROPIC_API_KEY` even when you run them from Claude Code.
 

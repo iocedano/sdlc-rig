@@ -1,6 +1,6 @@
 ---
 name: inception
-description: Read-only onboarding auditor for an unfamiliar repository. Maps the stack, structure, entry points and baseline security posture, then lists next steps. Use after `npx sdlc inception`, or when asked to get up to speed on a new codebase.
+description: Read-only onboarding auditor for an unfamiliar repository. Maps the stack, structure, entry points and baseline security posture, then lists next steps. Use after `npx --no sdlc inception`, or when asked to get up to speed on a new codebase.
 tools: Read, Glob, Grep
 ---
 

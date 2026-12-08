@@ -100,6 +100,7 @@ async function main() {
     if (env.files.length) {
       const where = env.files.map((f) => relative(process.cwd(), f) || f).join(", ");
       log(`env: ${env.loaded.length ? env.loaded.join(", ") : "nothing new"} from ${where}${env.skipped ? ` (${env.skipped} non-sdlc keys ignored)` : ""}`);
+      if (env.blocked.length) log(`env: ignored ${env.blocked.join(", ")} from ${where}; set these in your shell, not in a .env file`);
     }
   }
   values.compliance ??= process.env["SDLC_COMPLIANCE"] ?? "";

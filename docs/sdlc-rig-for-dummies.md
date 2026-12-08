@@ -65,11 +65,11 @@ Four steps and about three minutes. After each one, the check tells you it worke
 | Option | Command | Then you run | Best for |
 | --- | --- | --- | --- |
 | Global (via `npm link`) | `npm link` in the sdlc-rig folder | `sdlc review` | Trying it on many repos |
-| Per project (dev dependency) | `npm i -D github:<your-user>/sdlc-rig` | `npx sdlc review` | Teams and CI, everyone gets the same version |
+| Per project (dev dependency) | `npm i -D github:<your-user>/sdlc-rig` | `npx --no sdlc review` | Teams and CI, everyone gets the same version |
 
 For the per-project option, first push sdlc-rig to your own GitHub repository (`git remote add origin …` then `git push -u origin main`).
 
-> Sensei says: if `sdlc: command not found` appears after `npm link`, your npm global folder is not in your PATH. Run `npm prefix -g` and add its `bin` folder to PATH, or simply use `npx sdlc` from inside the project.
+> Sensei says: if `sdlc: command not found` appears after `npm link`, your npm global folder is not in your PATH. Run `npm prefix -g` and add its `bin` folder to PATH, or simply use `npx --no sdlc` from inside the project.
 
 ### Bonus technique: a real `sdlc` binary on your PATH
 
@@ -142,7 +142,8 @@ Run any command and the first line tells you what it picked up:
 
 The rules, so nothing surprises you:
 
-- **Only sdlc keys are loaded:** names starting with `SDLC_`, `ANTHROPIC_`, `OPENAI_`, `CODEX_`, `CURSOR_`, `GEMINI_`, `COPILOT_` or `RIG_`, plus `GOOGLE_API_KEY` and `GITHUB_TOKEN`. Your app's own keys (`DATABASE_URL`, `NODE_ENV`, …) stay out, because sdlc passes its environment to your test command and could change how your tests behave. To load everything anyway, set `SDLC_DOTENV_ALL=1`.
+- **Only sdlc keys are loaded:** names starting with `SDLC_`, `ANTHROPIC_`, `OPENAI_`, `CODEX_`, `CURSOR_`, `GEMINI_`, `COPILOT_` or `RIG_`, plus `GOOGLE_API_KEY` and `GITHUB_TOKEN`. Your app's own keys (`DATABASE_URL`, `NODE_ENV`, …) stay out, because sdlc passes its environment to your test command and could change how your tests behave. To load everything anyway, run `export SDLC_DOTENV_ALL=1` in your shell (a `.env` file can't turn it on).
+- **Never loaded from `.env`:** keys that pick a binary, flags or an endpoint (`*_BIN`, `*_ARGS`, `*_BASE_URL`, `*_API_URL`, `*_ENDPOINT`, `*_HOST`, `NODE_OPTIONS`, `PATH`). A cloned repo's `.env` could otherwise send your API key to another server or swap the CLI that runs. Set these with `export` in your shell.
 - **Your shell wins.** A variable already exported in the terminal beats the file, so `SDLC_ENGINE=mock sdlc review` still works for a quick override.
 - **`.env.local` beats `.env`.** Keep shared settings in `.env` and personal keys in `.env.local`.
 - **It finds the file from subfolders.** sdlc looks in the current folder, then each parent up to the git root.
@@ -404,7 +405,7 @@ Every black belt has fallen a thousand times. Find your error message in the lef
 
 | You see | Why | Fix |
 | --- | --- | --- |
-| `sdlc: command not found` | npm's global bin folder is not in PATH | Run `npm link` again, add `$(npm prefix -g)/bin` to PATH, or use `npx sdlc` |
+| `sdlc: command not found` | npm's global bin folder is not in PATH | Run `npm link` again, add `$(npm prefix -g)/bin` to PATH, or use `npx --no sdlc` |
 | `"review" must run inside a git repository` | You are not in a git project | `cd` into your project, or run `git init` |
 | Review says there is nothing to review | No changes found | Make a change, or pass `--base main` to compare the whole branch |
 | `Cursor CLI "agent" not found` | Cursor CLI missing or named differently | Install it (section 7) or `export CURSOR_AGENT_BIN=cursor-agent` |
@@ -413,7 +414,7 @@ Every black belt has fallen a thousand times. Find your error message in the lef
 | `Unknown engine "…"` | Typo in `--engine` or `SDLC_ENGINE` | Use one of: auto, cursor, anthropic, codex, gemini, copilot, mock |
 | `Cannot find module '@openai/codex-sdk'` | Optional Codex SDK not installed | `npm i @openai/codex-sdk` in the sdlc-rig folder |
 | `invalid_json_schema` … `'additionalProperties' is required to be supplied and to be false` | An older sdlc-rig that used Rig's own Codex adapter | Update sdlc-rig; its Codex adapter now converts schemas to OpenAI strict mode |
-| A key in `.env` is ignored | Its name isn't an sdlc key, or the same variable is already set in your shell | Check the `[sdlc] env:` line; `unset` the shell variable, or set `SDLC_DOTENV_ALL=1` |
+| A key in `.env` is ignored | Its name isn't an sdlc key, it picks a binary/flags/endpoint, or the same variable is already set in your shell | Check the `[sdlc] env:` lines; `unset` the shell variable, `export` the key in your shell, or `export SDLC_DOTENV_ALL=1` |
 | `Codex CLI not found` | The standalone binary can't see a Codex CLI | `npm i -g @openai/codex` (or `brew install codex`), or set `SDLC_CODEX_BIN` |
 | `Timed out after 300000ms` | Big diff or slow model | `export SDLC_TIMEOUT_MS=600000`, or review a smaller branch |
 | Report says `diff truncated` | Diff bigger than the limit | Review in smaller pieces, or raise `SDLC_MAX_DIFF_CHARS` (costs more) |

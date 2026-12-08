@@ -2,7 +2,7 @@
   "mcpServers": {
     "sdlc": {
       "command": "npx",
-      "args": ["sdlc", "mcp"]
+      "args": ["--no", "sdlc", "mcp"]
     }
   }
 }
