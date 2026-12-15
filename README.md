@@ -19,8 +19,8 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 | `sdlc security [--compliance HIPAA,PCI]` | Secret scan, dependency audit, optional semgrep/gitleaks, OWASP/CWE review, compliance notes | `security.md/json` |
 | `sdlc release [--from v1.2.0]` | SemVer bump + user-facing release notes since the last tag | `release.md/json` |
 | `sdlc pr --base main` | review + test + security in parallel, one combined report | `pr.md/json` |
-| `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), plus the GitHub Actions workflow | — |
-| `sdlc check` | Checks `AGENTS.md` and `.context/` without a model: length budget, broken links and paths, ADR headers, `tasks.json`, index. Exits 1 with a fix for each problem | — |
+| `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), the GitHub Actions workflow, and for every tool the project context: `AGENTS.md`, `.context/` and `scripts/verify` (see below) | — |
+| `sdlc check` | Checks `AGENTS.md` and `.context/` without a model: length budget, broken links and paths, ADR headers, `tasks.json`, index. Exits 1 with a fix for each problem. `--hook` runs it as a Claude Code Stop hook | — |
 | `sdlc status` | Active plans in `.context/plans/active/`, the next task, and the last `progress.md` entry | — |
 | `sdlc mcp` | Serves every stage as MCP tools over stdio, for Claude Code, Cursor and Codex | — |
 
@@ -94,13 +94,13 @@ cd your-project && npm i -D github:<you>/sdlc-rig && npx --no sdlc init --tool c
 
 This adds:
 
-- **The `sdlc` skill** in `.claude/skills/sdlc/`. Claude loads it only when you ask for an SDLC stage ("review my changes"), or you call it as `/sdlc <stage> [input]`, for example `/sdlc plan "CSV export for invoices"`. It runs the stage through the MCP tools, reads the report, and proposes fixes for your approval. `stages.md` beside it lists each stage's inputs and report.
+- **The `sdlc` skill** in `.claude/skills/sdlc/`. Claude loads it only when you ask for an SDLC stage ("review my changes"), or you call it as `/sdlc <stage> [input]`, for example `/sdlc plan "CSV export for invoices"`. For plans and specs, Claude does the work itself following `planning.md` and `specs.md` (the same rules the sdlc agents use) and writes them into `.context/`, so no API key is needed. Other stages run through the MCP tools; Claude reads the report and proposes fixes for your approval. `stages.md` beside it lists each stage's inputs and report.
 - **Two subagents** in `.claude/agents/`: `sdlc-verifier` checks report findings against the code before you act on them, and `inception` does a deeper read-only onboarding pass.
-- **`.claude/settings.json`** permissions: the sdlc stages that don't run code are allowed without a prompt, `git push`, `git tag` and `npm publish` always ask, and Claude's file tools can't read `.env` files. Your own settings and rules are kept.
+- **`.claude/settings.json`** permissions: the sdlc stages that don't run code are allowed without a prompt, `git push`, `git tag` and `npm publish` always ask, and Claude's file tools can't read `.env` files. Two **hooks**: at session start `sdlc status --hook` tells Claude the active plan, next task and last session; on stop `sdlc check --hook` sends Claude back once to fix any `.context/` problems. Your own settings, rules and hooks are kept.
 - **`CLAUDE.md`**, a two-line pointer to the skill. If you already have a `CLAUDE.md`, your content stays; only the `sdlc-rig` block is added or updated.
 - **`.mcp.json`**, which registers the `sdlc` MCP server. Other servers in the file are kept.
 
-The sdlc agents call the Anthropic API themselves, so set `ANTHROPIC_API_KEY`. A Claude Code login does not cover this. Set `SDLC_ENGINE=anthropic` to make the choice explicit.
+The MCP tools call the Anthropic API themselves, so set `ANTHROPIC_API_KEY` for review, tests, security and release. A Claude Code login does not cover this. Set `SDLC_ENGINE=anthropic` to make the choice explicit.
 
 ## Using it in Codex
 
@@ -113,9 +113,19 @@ This installs the same flow as the Claude Code templates, in the formats Codex r
 - **The `sdlc` skill** in `.agents/skills/sdlc/`, the shared [Agent Skills](https://developers.openai.com/codex/skills) folder. Codex loads it when you ask for an SDLC stage, or you call it as `$sdlc <stage>`. `stages.md` beside it is the same stage table the Claude skill uses.
 - **`.codex/config.toml`** registers the `sdlc` MCP server for this project, with a 10-minute tool timeout, and asks before `sdlc_test` and `sdlc_pr`, which run your test command. Codex reads a project config only once you trust the project. Your own settings are kept; only the `# sdlc:start` ... `# sdlc:end` block is added or updated.
 - **Two custom agents** in `.codex/agents/`: `sdlc_verifier` checks report findings against the code, and `sdlc_inception` does a deeper read-only onboarding pass. They set a reasoning effort but no model, so they use your account's default.
-- **`AGENTS.md`**, a short pointer to the skill. Your own `AGENTS.md` content is kept.
+- **`AGENTS.md`**: see below.
 
 Set `SDLC_ENGINE=codex` and run `codex login` or set `OPENAI_API_KEY`.
+
+## Project context (every tool)
+
+Whatever `--tool` you pick, `sdlc init` scaffolds the context that coding agents read and that `sdlc check` keeps consistent:
+
+- **`AGENTS.md`**: a short map for Codex, Cursor and Claude Code. Your own content is kept; only the `sdlc-rig` block is added or updated.
+- **`.context/`**: `README.md` (index), `architecture.md` and `conventions.md` to fill in, `progress.md` (session log), `learnings.md`, and `decisions/_template.md`. `sdlc plan` adds `plans/active/<slug>/` and `sdlc stories --spec` adds `specs/<slug>.md`.
+- **`scripts/verify`**: your definition of done. It runs the detected test command and `sdlc check`; add lint and typecheck.
+
+These are your files: `init` creates them once and never replaces them, even with `--force`. Commit them.
 
 ## Using it in CI
 
@@ -173,7 +183,7 @@ src/
   engines/mock.ts    offline engine
   cli.ts           commands, report writing, CI gating
   mcp.ts           MCP server (`sdlc mcp`): one tool per stage, each running the CLI with --json
-templates/         files copied by `sdlc init`: .cursor/, .claude/, .agents/, .codex/, AGENTS.md, CLAUDE.md, .mcp.json, .github/
+templates/         files copied by `sdlc init`: .cursor/, .claude/, .agents/, .codex/, .context/, scripts/verify, AGENTS.md, CLAUDE.md, .mcp.json, .github/
 scripts/sync-templates.ts  writes the stage table from src/mcp.ts into the templates (`npm run templates`)
 test/              node:test suite (runs offline with the mock engine)
 ```

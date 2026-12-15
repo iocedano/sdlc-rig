@@ -46,8 +46,9 @@ Commands
   inception [path]                   Onboarding report: stack, structure, baseline security audit (read-only)
   init     [--force] [--tool <t>]    Add agent commands/rules, MCP config and a GitHub Actions workflow
                                      --tool cursor (default) | claude | codex | all
-  check                              Check AGENTS.md and .context/ (links, paths, ADRs, tasks.json, index); no model
-  status                             Active plans in .context/, the next task and the last session entry; no model
+  check  [--hook]                    Check AGENTS.md and .context/ (links, paths, ADRs, tasks.json, index); no model
+  status [--hook]                    Active plans in .context/, the next task and the last session entry; no model
+                                     --hook: run as a Claude Code Stop / SessionStart hook (silent without .context/)
   mcp                                Serve the stages as MCP tools over stdio (for Claude Code, Cursor, Codex)
 
 Options
@@ -67,6 +68,36 @@ const RANK: Record<string, number> = {
 const THRESHOLD: Record<string, number> = { none: Infinity, critical: 4, high: 3, medium: 2 };
 
 const log = (msg: string) => process.stderr.write(`\x1b[2m[sdlc]\x1b[0m ${msg}\n`);
+
+/**
+ * `check --hook` / `status --hook`: Claude Code hooks (installed by `init --tool claude`).
+ * Both stay silent in a repo without .context/. `status` runs at session start; its stdout
+ * becomes context. `check` runs on Stop: problems go to stderr with exit 2, which keeps
+ * the agent working on them. If the agent was already sent back once
+ * (`stop_hook_active`), it may stop, so a problem it can't fix never loops.
+ */
+async function runHook(command: "check" | "status", root: string): Promise<void> {
+  if (!hasContext(root)) return;
+  if (command === "status") {
+    process.stdout.write(renderStatus(contextStatus(root)));
+    return;
+  }
+  let input: { stop_hook_active?: boolean } = {};
+  if (!process.stdin.isTTY) {
+    let raw = "";
+    for await (const chunk of process.stdin) raw += chunk;
+    try {
+      input = JSON.parse(raw || "{}");
+    } catch {
+      // Not hook JSON: run the check anyway.
+    }
+  }
+  if (input.stop_hook_active) return;
+  const problems = checkContext(root);
+  if (!problems.length) return;
+  process.stderr.write(`${renderProblems(problems)}Fix these before finishing (run \`npx --no sdlc check\` to re-check).\n`);
+  process.exitCode = 2;
+}
 
 /** The git root, so .context/ is found from any subfolder; the current folder outside git. */
 const repoRoot = async () => (await git(["rev-parse", "--show-toplevel"])) || process.cwd();
@@ -91,6 +122,7 @@ async function main() {
       "fail-on": { type: "string", default: "none" },
       force: { type: "boolean", default: false },
       spec: { type: "boolean", default: false },
+      hook: { type: "boolean", default: false },
       tool: { type: "string", default: "cursor" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -103,6 +135,7 @@ async function main() {
   if (command === "init") return init(values.force, values.tool!);
   if (command === "check" || command === "status") {
     const root = await repoRoot();
+    if (values.hook) return runHook(command, root);
     if (command === "status") {
       const status = contextStatus(root);
       process.stdout.write(values.json ? JSON.stringify(status, null, 2) + "\n" : renderStatus(status));
@@ -275,12 +308,13 @@ const INIT_TOOLS = ["cursor", "claude", "codex", "all"];
 const BLOCK_START = "<!-- sdlc:start -->";
 const BLOCK_END = "<!-- sdlc:end -->";
 
-// Which agent a template belongs to. "shared" files (the GitHub workflow) install for every choice.
+// Which agent a template belongs to. "shared" files (the GitHub workflow, AGENTS.md, .context/,
+// scripts/verify) install for every choice: AGENTS.md is the map that Codex, Cursor and Claude Code read.
 function toolFor(rel: string): "cursor" | "claude" | "codex" | "shared" {
   const p = rel.replace(/\\/g, "/");
   if (p.startsWith(".cursor/")) return "cursor";
   if (p.startsWith(".claude/") || p === "CLAUDE.md" || p === ".mcp.json") return "claude";
-  if (p.startsWith(".codex/") || p.startsWith(".agents/") || p === "AGENTS.md") return "codex";
+  if (p.startsWith(".codex/") || p.startsWith(".agents/")) return "codex";
   return "shared";
 }
 
@@ -316,9 +350,11 @@ function mergeMcpConfig(existing: string | undefined, template: string): string 
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
-// .claude/settings.json may hold the user's own settings: only sdlc's permission rules are added, none removed.
+// .claude/settings.json may hold the user's own settings: only sdlc's permission rules and hooks
+// are added, none removed. A hook whose command is already there is not added twice.
 function mergeClaudeSettings(existing: string | undefined, template: string): string {
-  type Settings = { permissions?: Record<string, unknown> };
+  type HookGroup = { matcher?: string; hooks: Array<{ command?: string }> };
+  type Settings = { permissions?: Record<string, unknown>; hooks?: Record<string, HookGroup[]> };
   const wanted = JSON.parse(template) as Settings;
   const base = existing === undefined ? {} : (JSON.parse(existing) as Settings);
   const permissions: Record<string, unknown> = { ...(base.permissions ?? {}) };
@@ -326,7 +362,15 @@ function mergeClaudeSettings(existing: string | undefined, template: string): st
     const have = Array.isArray(permissions[key]) ? (permissions[key] as string[]) : [];
     permissions[key] = [...have, ...(rules as string[]).filter((r) => !have.includes(r))];
   }
-  return `${JSON.stringify({ ...base, permissions }, null, 2)}\n`;
+  const hooks: Record<string, HookGroup[]> = { ...(base.hooks ?? {}) };
+  for (const [event, groups] of Object.entries(wanted.hooks ?? {})) {
+    const have = Array.isArray(hooks[event]) ? hooks[event]! : [];
+    const commands = new Set(have.flatMap((g) => (g.hooks ?? []).map((h) => h.command)));
+    hooks[event] = [...have, ...groups.filter((g) => !g.hooks.every((h) => commands.has(h.command)))];
+  }
+  const merged: Settings = { ...base, permissions };
+  if (Object.keys(hooks).length) merged.hooks = hooks;
+  return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
 // Files that older versions of `sdlc init` installed for Claude Code and that the sdlc skill replaces.
@@ -386,12 +430,19 @@ async function init(force = false, tool = "cursor") {
       log(`${existing === undefined ? "added" : "updated sdlc block in"} ${rel}`);
       continue;
     }
-    if (existsSync(dest) && !force) {
-      log(`skip ${rel} (exists; use --force)`);
+    // The project's own knowledge and checks: scaffolded once, never replaced, even with --force.
+    const projectOwned = posix.startsWith(".context/") || posix === "scripts/verify";
+    if (existsSync(dest) && (projectOwned || !force)) {
+      log(`skip ${rel} (exists${projectOwned ? "; sdlc never replaces it" : "; use --force"})`);
       continue;
     }
     await mkdir(dirname(dest), { recursive: true });
-    await writeFile(dest, content);
+    if (posix === "scripts/verify") {
+      const testCommand = detectTestCommand();
+      await writeFile(dest, content.replace("# sdlc:test-command", testCommand ?? "# Add your test command here."), { mode: 0o755 });
+    } else {
+      await writeFile(dest, content);
+    }
     log(`added ${rel}`);
   }
   if (tool === "claude" || tool === "all") {
@@ -399,12 +450,12 @@ async function init(force = false, tool = "cursor") {
     if (legacy.length) log(`note: the sdlc skill replaces these older files; delete them unless you changed them: ${legacy.join(", ")}`);
   }
   if ((tool === "claude" || tool === "all") && !process.env["ANTHROPIC_API_KEY"]) {
-    log("note: sdlc calls the Anthropic API itself; set ANTHROPIC_API_KEY (a Claude Code login does not cover it)");
+    log("note: the sdlc MCP tools call the Anthropic API themselves; set ANTHROPIC_API_KEY (a Claude Code login does not cover it). Planning and specs work without it: Claude does them from the skill");
   }
   if ((tool === "codex" || tool === "all") && !process.env["OPENAI_API_KEY"] && !process.env["CODEX_API_KEY"]) {
     log("note: Codex needs `codex login`, or OPENAI_API_KEY / CODEX_API_KEY");
   }
-  log("done. Add .sdlc/ to .gitignore if you don't want reports committed.");
+  log("done. Commit .context/, AGENTS.md and scripts/verify; add .sdlc/ to .gitignore if you don't want reports committed. Fill in .context/architecture.md, then run `npx --no sdlc check`.");
 }
 
 async function listFiles(dir: string): Promise<string[]> {

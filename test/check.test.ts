@@ -115,3 +115,31 @@ test("sdlc check exits 1 with fix-it lines, 0 when clean", async () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /AGENTS\.md: link to nope\.md is broken\. Fix: /);
 });
+
+const hook = (dir: string, command: string, stdin: string) =>
+  spawnSync(process.execPath, [BIN, command, "--hook"], { cwd: dir, input: stdin, encoding: "utf8" });
+
+test("check --hook blocks a stop with exit 2 and the problems, but lets a repeated stop through", async () => {
+  const dir = await goodRepo();
+  assert.equal(hook(dir, "check", "{}").status, 0);
+  await writeFile(join(dir, "AGENTS.md"), "See [x](nope.md)\n");
+  const blocked = hook(dir, "check", JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false }));
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /link to nope\.md is broken/);
+  assert.equal(hook(dir, "check", JSON.stringify({ stop_hook_active: true })).status, 0);
+});
+
+test("hooks are silent in a repo without .context/", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-ctx-"));
+  for (const command of ["check", "status"]) {
+    const res = hook(dir, command, "{}");
+    assert.equal(res.status, 0);
+    assert.equal(res.stdout + res.stderr, "");
+  }
+});
+
+test("status --hook prints the session context", async () => {
+  const res = hook(await goodRepo(), "status", "{}");
+  assert.equal(res.status, 0);
+  assert.match(res.stdout, /Plan demo: 1 done, 1 todo\n  Next: T2 Second \(todo\)/);
+});

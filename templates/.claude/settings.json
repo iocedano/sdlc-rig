@@ -6,9 +6,41 @@
       "mcp__sdlc__sdlc_review",
       "mcp__sdlc__sdlc_security",
       "mcp__sdlc__sdlc_release",
-      "mcp__sdlc__sdlc_inception"
+      "mcp__sdlc__sdlc_inception",
+      "Bash(npx --no sdlc check)",
+      "Bash(npx --no sdlc status)"
     ],
-    "ask": ["Bash(git push *)", "Bash(git tag *)", "Bash(npm publish *)"],
-    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(!.env.example)"]
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git tag *)",
+      "Bash(npm publish *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(!.env.example)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --no sdlc status --hook"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --no sdlc check --hook"
+          }
+        ]
+      }
+    ]
   }
 }

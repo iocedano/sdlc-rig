@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -70,8 +70,8 @@ test("init with no flag stays Cursor-only", async () => {
   const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
   assert.equal(init(dir).status, 0);
   assert.ok(!existsSync(join(dir, ".claude")));
-  assert.ok(!existsSync(join(dir, "AGENTS.md")));
   assert.ok(!existsSync(join(dir, "CLAUDE.md")));
+  assert.ok(existsSync(join(dir, "AGENTS.md")), "AGENTS.md is the shared map");
 });
 
 test("init --tool claude installs the sdlc skill, CLAUDE.md and the workflow only", async () => {
@@ -82,7 +82,7 @@ test("init --tool claude installs the sdlc skill, CLAUDE.md and the workflow onl
     assert.ok(existsSync(join(dir, f)), f);
   }
   assert.ok(!existsSync(join(dir, ".cursor")));
-  assert.ok(!existsSync(join(dir, "AGENTS.md")));
+  assert.ok(!existsSync(join(dir, ".agents")));
 });
 
 test("init --tool codex installs AGENTS.md, the shared .agents skill and the Codex config", async () => {
@@ -153,9 +153,9 @@ test("init --tool codex leaves a user-defined sdlc server alone", async () => {
   assert.equal(await readFile(join(dir, ".codex/config.toml"), "utf8"), mine);
 });
 
-test("stage tables in the templates match the MCP tools", async () => {
-  const { syncStageTables } = await import("../scripts/sync-templates.ts");
-  assert.deepEqual(await syncStageTables(false), [], "run `npm run templates`");
+test("generated blocks in the templates (stage tables, plan and stories prompts) are up to date", async () => {
+  const { syncTemplates } = await import("../scripts/sync-templates.ts");
+  assert.deepEqual(await syncTemplates(false), [], "run `npm run templates`");
 });
 
 test("Claude templates do not pin an engine", async () => {
@@ -259,4 +259,42 @@ test("init --tool all installs every template file, so none is orphaned", async 
   for (const f of files) {
     assert.ok(existsSync(join(dir, f)), f);
   }
+});
+
+test("init scaffolds .context/, AGENTS.md and scripts/verify that pass sdlc check, and never replaces them", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await writeFile(join(dir, "package.json"), "{}\n");
+  assert.equal(init(dir).status, 0);
+  for (const f of [".context/README.md", ".context/architecture.md", ".context/conventions.md", ".context/progress.md", ".context/learnings.md", ".context/decisions/_template.md"]) {
+    assert.ok(existsSync(join(dir, f)), f);
+  }
+  const verify = await readFile(join(dir, "scripts/verify"), "utf8");
+  assert.match(verify, /^npm test --silent$/m);
+  assert.ok(statSync(join(dir, "scripts/verify")).mode & 0o100, "scripts/verify is executable");
+  const check = spawnSync(process.execPath, [BIN, "check"], { cwd: dir, encoding: "utf8" });
+  assert.equal(check.status, 0, check.stdout);
+
+  await writeFile(join(dir, ".context/progress.md"), "# mine\n");
+  const again = init(dir, "--force");
+  assert.match(again.stderr, /skip \.context\/progress\.md \(exists; sdlc never replaces it\)/);
+  assert.equal(await readFile(join(dir, ".context/progress.md"), "utf8"), "# mine\n");
+});
+
+test("init --tool claude adds the sdlc hooks once and keeps the user's own", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-init-"));
+  await mkdir(join(dir, ".claude"), { recursive: true });
+  const mine = { hooks: { Stop: [{ hooks: [{ type: "command", command: "make lint" }] }] } };
+  await writeFile(join(dir, ".claude/settings.json"), JSON.stringify(mine));
+  assert.equal(init(dir, "--tool", "claude").status, 0);
+  assert.equal(init(dir, "--tool", "claude").status, 0);
+  const settings = JSON.parse(await readFile(join(dir, ".claude/settings.json"), "utf8"));
+  const stop = settings.hooks.Stop.flatMap((g: { hooks: Array<{ command: string }> }) => g.hooks.map((h) => h.command));
+  assert.deepEqual(stop, ["make lint", "npx --no sdlc check --hook"]);
+  assert.equal(settings.hooks.SessionStart.length, 1);
+});
+
+test("the skill references embed the plan and stories agent rules", async () => {
+  const { PLAN_INSTRUCTIONS } = await import("../src/agents/plan.ts");
+  const planning = await readFile(resolve("templates/.claude/skills/sdlc/planning.md"), "utf8");
+  assert.ok(planning.includes(PLAN_INSTRUCTIONS.split("\n")[0]!));
 });
