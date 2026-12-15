@@ -23,14 +23,14 @@
     {
       "id": "P3",
       "title": "Stages read and write .context/",
-      "status": "review",
+      "status": "done",
       "dependsOn": ["P2"],
       "verify": "sdlc plan writes plans/active/<slug>/plan.md and tasks.json that pass sdlc check"
     },
     {
       "id": "P4",
       "title": "sdlc init scaffolds the layout for Claude, Codex and Cursor; stage prompts become host-agent skill references",
-      "status": "todo",
+      "status": "review",
       "dependsOn": ["P3"],
       "verify": "init on an empty repo produces a layout that passes sdlc check; tested on one other repo"
     },

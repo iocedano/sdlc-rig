@@ -13,7 +13,11 @@ Call the `sdlc_<stage>` tool from the `sdlc` MCP server. It takes typed inputs a
 
 To review a whole branch rather than uncommitted changes, pass the repo's default branch as `base` (`git symbolic-ref --short refs/remotes/origin/HEAD` names it). Don't assume `main`.
 
-The stages call a model API themselves. The engine comes from `SDLC_ENGINE`: `codex` uses `codex login` or `OPENAI_API_KEY`, `anthropic` needs `ANTHROPIC_API_KEY`. If a stage fails on a missing key, tell the user. Don't go looking for keys.
+The MCP tools and CLI call a model API themselves. The engine comes from `SDLC_ENGINE`: `codex` uses `codex login` or `OPENAI_API_KEY`, `anthropic` needs `ANTHROPIC_API_KEY`. If a stage fails on a missing key, tell the user. Don't go looking for keys.
+
+## Planning and specs: do them yourself
+
+For `plan` and `stories`, do the stage yourself when the repo has `.context/`: follow [planning.md](planning.md) or [specs.md](specs.md). You read the code directly and need no API key. Call `sdlc_plan` or `sdlc_stories` only when the user asks for sdlc-rig's run or a second model's view.
 
 ## Acting on a report
 

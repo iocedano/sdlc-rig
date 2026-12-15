@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# Definition of done for this repo. Coding agents run it before saying a change is
+# finished. Add your lint and typecheck commands; keep it fast enough to run often.
+set -eu
+cd "$(dirname "$0")/.."
+# sdlc:test-command
+npx --no sdlc check
