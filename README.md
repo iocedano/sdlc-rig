@@ -20,6 +20,8 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 | `sdlc release [--from v1.2.0]` | SemVer bump + user-facing release notes since the last tag | `release.md/json` |
 | `sdlc pr --base main` | review + test + security in parallel, one combined report | `pr.md/json` |
 | `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), plus the GitHub Actions workflow | — |
+| `sdlc check` | Checks `AGENTS.md` and `.context/` without a model: length budget, broken links and paths, ADR headers, `tasks.json`, index. Exits 1 with a fix for each problem | — |
+| `sdlc status` | Active plans in `.context/plans/active/`, the next task, and the last `progress.md` entry | — |
 | `sdlc mcp` | Serves every stage as MCP tools over stdio, for Claude Code, Cursor and Codex | — |
 
 Commands and templates run `npx --no sdlc`, which uses the copy installed in the project (or globally) and refuses to download anything. A plain `npx sdlc` would install an unrelated npm package called `sdlc` when sdlc-rig is missing.

@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# The definition of done for this repo: typecheck, the full test suite, and a
+# consistent .context/ (sdlc check).
+# Agents run this before saying a change is finished.
+set -eu
+cd "$(dirname "$0")/.."
+npm run --silent typecheck
+npm test --silent
+node bin/sdlc.mjs check
