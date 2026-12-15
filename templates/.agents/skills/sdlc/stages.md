@@ -13,6 +13,7 @@ Every stage writes `.sdlc/reports/<name>.md` and `.json`. MCP tools are on the `
 | Release notes | `sdlc_release` `from?` (a tag) | `release [--from <tag>]` | `release.md` |
 | Onboarding | `sdlc_inception` (this repo only) | `inception [path]` | `inception.md` |
 | Pre-PR check | `sdlc_pr` `base?` (review + tests + security) | `pr [--base <branch>]` | `pr.md` |
+| Capture | `sdlc_capture` `base?` (after a change; appends `.context/learnings.md`, writes proposed decisions) | `capture [--base <branch>]` | `capture.md` |
 
 All tools also take `engine?` (`auto`, `cursor`, `anthropic`, `codex`, `gemini`, `copilot`, `mock`). Leave it unset: the default comes from `SDLC_ENGINE`.
 <!-- sdlc:stages:end -->

@@ -1,0 +1,28 @@
+name: sdlc context
+
+# Keeps .context/ honest without a model or any secret: fails on broken links,
+# stale paths, bad decision headers or tasks.json, and warns (once a week and on
+# PRs) about docs whose described code changed a lot since they were last edited.
+on:
+  pull_request:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # --stale reads git history
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --no sdlc check --stale

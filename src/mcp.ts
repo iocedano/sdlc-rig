@@ -159,6 +159,16 @@ const TOOLS: ToolSpec[] = [
     args: (i) => ["pr", "--json", ...engineArgs(i.engine), ...(i.base ? ["--base", i.base] : [])],
     report: ".sdlc/reports/pr.md",
   },
+  {
+    name: "sdlc_capture",
+    title: "Capture",
+    cli: "capture [--base <branch>]",
+    note: "after a change; appends `.context/learnings.md`, writes proposed decisions",
+    description: "After a change: propose learnings, decisions and checks from the diff, commits and the last review. When .context/ exists, appends new learnings and writes decisions as proposed ADRs.",
+    input: { base: baseField, engine: engineField },
+    args: (i) => ["capture", "--json", ...engineArgs(i.engine), ...(i.base ? ["--base", i.base] : [])],
+    report: ".sdlc/reports/capture.md",
+  },
 ];
 
 /**

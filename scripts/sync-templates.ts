@@ -1,7 +1,7 @@
 /**
  * Writes generated blocks into the templates, between `<!-- sdlc:<name>:start -->` and
- * `<!-- sdlc:<name>:end -->`: the stage table from src/mcp.ts, and the plan and stories
- * agent instructions, so the skill and the agents share one source.
+ * `<!-- sdlc:<name>:end -->`: the stage table from src/mcp.ts, and the plan, stories and
+ * capture agent instructions, so the skill and the agents share one source.
  *
  *   npm run templates            # rewrite the generated blocks
  *   npm run templates -- --check # exit 1 if any block is out of date
@@ -9,6 +9,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CAPTURE_INSTRUCTIONS } from "../src/agents/capture.ts";
 import { PLAN_INSTRUCTIONS } from "../src/agents/plan.ts";
 import { STORIES_INSTRUCTIONS } from "../src/agents/stories.ts";
 import { stageTable } from "../src/mcp.ts";
@@ -33,6 +34,11 @@ const BLOCKS: Array<{ marker: string; content: () => string; files: string[] }> 
     marker: "prompt:stories",
     content: () => tidy(STORIES_INSTRUCTIONS),
     files: ["templates/.agents/skills/sdlc/specs.md", "templates/.claude/skills/sdlc/specs.md"],
+  },
+  {
+    marker: "prompt:capture",
+    content: () => tidy(CAPTURE_INSTRUCTIONS),
+    files: ["templates/.agents/skills/sdlc/capture.md", "templates/.claude/skills/sdlc/capture.md"],
   },
 ];
 

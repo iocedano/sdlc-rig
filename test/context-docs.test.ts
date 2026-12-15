@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { checkContext } from "../src/check.ts";
+import { checkContext, staleDocs } from "../src/check.ts";
 import { contextInputs, slugify } from "../src/context-docs.ts";
 
 const BIN = resolve("bin/sdlc.mjs");
@@ -72,4 +72,63 @@ test("stories --spec writes a draft spec that passes sdlc check", async () => {
   assert.ok(written, res.stderr);
   assert.match(await readFile(join(dir, written!), "utf8"), /status: draft/);
   assert.deepEqual(checkContext(dir), []);
+});
+
+async function captureRepo() {
+  const dir = await contextRepo();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "Test");
+  await writeFile(join(dir, ".context/learnings.md"), "# Learnings\n");
+  await writeFile(join(dir, ".context/README.md"), "| File | What |\n| --- | --- |\n| `architecture.md` | map |\n| `decisions/` | ADRs |\n| `learnings.md` | lessons |\n");
+  await writeFile(join(dir, "a.js"), "export const a = 1;\n");
+  git("add", ".");
+  git("commit", "-qm", "chore: start");
+  git("checkout", "-qb", "feature");
+  await writeFile(join(dir, "a.js"), "export const a = 2;\n");
+  git("commit", "-qam", "fix: a is 2");
+  return dir;
+}
+
+test("capture appends learnings once and writes the next decision as proposed", async () => {
+  const dir = await captureRepo();
+  const res = run(dir, "capture", "--base", "main");
+  assert.equal(res.status, 0, res.stderr);
+  const learnings = await readFile(join(dir, ".context/learnings.md"), "utf8");
+  assert.match(learnings, /^# Learnings\n- \d{4}-\d{2}-\d{2} \[\(mock area\)\] \(mock lesson\) \(\(mock source\)\)\n$/);
+  const adr = await readFile(join(dir, ".context/decisions/0003-mock-title.md"), "utf8");
+  assert.match(adr, /^---\nid: 0003\n[\s\S]*status: proposed/);
+  assert.match(await readFile(join(dir, ".context/README.md"), "utf8"), /decisions\/0003-mock-title\.md` \| proposed: \(mock title\)/);
+  assert.deepEqual(checkContext(dir), []);
+  assert.ok(existsSync(join(dir, ".sdlc/reports/capture.md")));
+
+  assert.equal(run(dir, "capture", "--base", "main").status, 0);
+  assert.equal(await readFile(join(dir, ".context/learnings.md"), "utf8"), learnings, "the same lesson is not appended twice");
+});
+
+test("capture only reports when the repo has no .context/", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "sdlc-noctx-"));
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  assert.equal(run(dir, "capture").status, 0);
+  assert.ok(!existsSync(join(dir, ".context")));
+});
+
+test("check --stale warns when the paths a doc describes changed in many commits since it was edited", async () => {
+  const dir = await contextRepo();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
+  git("config", "user.email", "t@example.com");
+  git("config", "user.name", "Test");
+  await mkdir(join(dir, "src"));
+  await writeFile(join(dir, "src/app.js"), "0\n");
+  await writeFile(join(dir, ".context/architecture.md"), "# Architecture\n\nEntry: `src/app.js`.\n");
+  git("add", ".");
+  git("commit", "-qm", "docs");
+  for (let i = 1; i <= 3; i++) {
+    await writeFile(join(dir, "src/app.js"), `${i}\n`);
+    git("commit", "-qam", `change ${i}`);
+  }
+  assert.deepEqual(staleDocs(dir, 4), []);
+  const [warning] = staleDocs(dir, 3);
+  assert.equal(warning?.file, ".context/architecture.md");
+  assert.match(warning!.message, /^3 commits changed paths it describes \(src\/app\.js\)/);
 });

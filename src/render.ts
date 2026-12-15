@@ -5,6 +5,7 @@ import type {
   SecurityResult,
   StoriesResult,
   TestsResult,
+  CaptureResult,
 } from "./agents.ts";
 
 const list = (items: readonly string[], empty = "_None._") =>
@@ -160,4 +161,20 @@ ${findings || "_No security issues found._"}
 ${r.complianceNotes.length ? `### Compliance\n| Framework | Control | Note |\n|---|---|---|\n${r.complianceNotes.map((c) => `| ${c.framework} | ${c.control} | ${c.note} |`).join("\n")}\n\n` : ""}### Checklist
 ${r.checklist.map((c) => `- [ ] ${c}`).join("\n") || "_None._"}
 `;
+}
+
+export function renderCapture(r: CaptureResult, written: string[] = []): string {
+  return `## Capture
+
+${r.summary}
+
+### Learnings (${r.learnings.length})
+${list(r.learnings.map((l) => `[${l.area}] ${l.lesson} (${l.source})`))}
+
+### Decisions to record (${r.decisions.length})
+${r.decisions.map((d) => `- **${d.title}**: ${d.decision} (${d.source})`).join("\n") || "_None._"}
+
+### Checks to add (${r.checks.length})
+${list(r.checks.map((c) => `${c.rule}: ${c.how} (${c.source})`))}
+${written.length ? `\n### Written to .context/\n${list(written.map((w) => `\`${w}\``))}\n` : ""}`;
 }

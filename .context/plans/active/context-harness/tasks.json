@@ -30,16 +30,16 @@
     {
       "id": "P4",
       "title": "sdlc init scaffolds the layout for Claude, Codex and Cursor; stage prompts become host-agent skill references",
-      "status": "review",
+      "status": "done",
       "dependsOn": ["P3"],
       "verify": "init on an empty repo produces a layout that passes sdlc check; tested on one other repo"
     },
     {
       "id": "P5",
       "title": "sdlc capture and a scheduled stale-docs job; re-run the baseline",
-      "status": "todo",
+      "status": "review",
       "dependsOn": ["P4"],
-      "verify": "baseline re-run recorded next to the P0 results"
+      "verify": "capture writes append-only learnings and proposed ADRs that pass sdlc check; check --stale warns in CI; baseline re-run recorded next to the P0 results"
     }
   ]
 }
