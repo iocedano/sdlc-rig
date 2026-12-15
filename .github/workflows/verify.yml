@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 7 * * 1" # weekly stale-doc warnings
 
 permissions:
   contents: read
@@ -14,6 +16,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # check --stale reads git history
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -21,3 +25,5 @@ jobs:
       - run: npm ci
       # Typecheck, tests and `sdlc check`. Needs no API key.
       - run: scripts/verify
+      # Warnings only: docs whose described paths changed in 10+ commits since they were edited.
+      - run: node bin/sdlc.mjs check --stale

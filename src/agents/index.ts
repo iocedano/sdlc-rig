@@ -5,6 +5,7 @@ import createReleaseAgent from "./release.ts";
 import createSecurityAgent from "./security.ts";
 import createTestsAgent from "./tests.ts";
 import createInceptionAgent from "./inception.ts";
+import createCaptureAgent from "./capture.ts";
 
 export function createAgents(model: string) {
   // ---------- 1. Requirements -> user stories ----------
@@ -41,7 +42,12 @@ export function createAgents(model: string) {
     model,
   });
 
-  return { stories, plan, review, tests, release, security, inception };
+  // ---------- 7. Capture: lessons, decisions and check ideas from a finished change ----------
+  const capture = createCaptureAgent({
+    model,
+  });
+
+  return { stories, plan, review, tests, release, security, inception, capture };
 }
 
 export type Agents = ReturnType<typeof createAgents>;
@@ -52,3 +58,4 @@ export type TestsResult = Awaited<ReturnType<Agents["tests"]>>;
 export type ReleaseResult = Awaited<ReturnType<Agents["release"]>>;
 export type SecurityResult = Awaited<ReturnType<Agents["security"]>>;
 export type InceptionResult = Awaited<ReturnType<Agents["inception"]>>;
+export type CaptureResult = Awaited<ReturnType<Agents["capture"]>>;

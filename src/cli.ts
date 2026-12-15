@@ -19,12 +19,12 @@ import {
   runTests,
   scanDiffForSecrets,
 } from "./context.ts";
-import { checkContext, contextStatus, renderProblems, renderStatus } from "./check.ts";
-import { contextInputs, hasContext, writePlan, writeSpec } from "./context-docs.ts";
+import { checkContext, contextStatus, renderProblems, renderStatus, renderWarnings, staleDocs } from "./check.ts";
+import { contextInputs, decisionTitles, hasContext, writeCapture, writePlan, writeSpec } from "./context-docs.ts";
 import { loadProjectEnv } from "./dotenv.ts";
 import { EMBEDDED_TEMPLATES } from "./embedded-templates.ts";
 import { ENGINES, resolveEngineConfig, setupEngine } from "./engine.ts";
-import { renderPlan, renderRelease, renderReview, renderSecurity, renderStories, renderTests } from "./render.ts";
+import { renderCapture, renderPlan, renderRelease, renderReview, renderSecurity, renderStories, renderTests } from "./render.ts";
 import { buildInceptionReport, collectInception, renderInception } from "./inception.ts";
 
 const HELP = `sdlc — AI SDLC assistant built on Rig
@@ -44,9 +44,12 @@ Commands
                                      Secure code review (secrets, deps, OWASP, compliance)
   pr       [--base main]             review + test + security in parallel (for CI)
   inception [path]                   Onboarding report: stack, structure, baseline security audit (read-only)
+  capture  [--base main]             After a change: propose learnings, decisions and checks from the diff,
+                                     commits and review.json. Appends learnings and writes proposed ADRs to .context/
   init     [--force] [--tool <t>]    Add agent commands/rules, MCP config and a GitHub Actions workflow
                                      --tool cursor (default) | claude | codex | all
-  check  [--hook]                    Check AGENTS.md and .context/ (links, paths, ADRs, tasks.json, index); no model
+  check  [--hook] [--stale]          Check AGENTS.md and .context/ (links, paths, ADRs, tasks.json, index); no model
+                                     --stale also warns about docs whose described paths changed in 10+ commits since
   status [--hook]                    Active plans in .context/, the next task and the last session entry; no model
                                      --hook: run as a Claude Code Stop / SessionStart hook (silent without .context/)
   mcp                                Serve the stages as MCP tools over stdio (for Claude Code, Cursor, Codex)
@@ -99,6 +102,15 @@ async function runHook(command: "check" | "status", root: string): Promise<void>
   process.exitCode = 2;
 }
 
+/** Findings from a saved review.json, as JSON text; empty when there is none or it doesn't parse. */
+function reviewFindings(json: string): string {
+  try {
+    return json ? JSON.stringify(JSON.parse(json).findings ?? []).slice(0, 30_000) : "";
+  } catch {
+    return "";
+  }
+}
+
 /** The git root, so .context/ is found from any subfolder; the current folder outside git. */
 const repoRoot = async () => (await git(["rev-parse", "--show-toplevel"])) || process.cwd();
 
@@ -123,6 +135,7 @@ async function main() {
       force: { type: "boolean", default: false },
       spec: { type: "boolean", default: false },
       hook: { type: "boolean", default: false },
+      stale: { type: "boolean", default: false },
       tool: { type: "string", default: "cursor" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -142,7 +155,8 @@ async function main() {
       return;
     }
     const problems = checkContext(root);
-    process.stdout.write(values.json ? JSON.stringify({ problems }, null, 2) + "\n" : renderProblems(problems));
+    const stale = values.stale ? staleDocs(root) : [];
+    process.stdout.write(values.json ? JSON.stringify({ problems, stale }, null, 2) + "\n" : renderProblems(problems) + renderWarnings(stale));
     if (problems.length) process.exitCode = 1;
     return;
   }
@@ -184,7 +198,7 @@ async function main() {
     return text;
   };
 
-  if (["review", "test", "security", "pr", "release"].includes(command) && !(await isGitRepo())) {
+  if (["review", "test", "security", "pr", "release", "capture"].includes(command) && !(await isGitRepo())) {
     throw new Error(`"${command}" must run inside a git repository`);
   }
 
@@ -285,6 +299,25 @@ async function main() {
       const markdown = `<!-- sdlc-rig-report -->\n# 🤖 SDLC report\n\n${review.markdown}\n---\n\n${tests.markdown}\n---\n\n${security.markdown}`;
       await emit("pr", { review: review.result, tests: tests.result, security: security.result }, markdown);
       gate(Math.max(review.level, security.level), tests.failed);
+      break;
+    }
+    case "capture": {
+      const root = await repoRoot();
+      const ctx = await diffContext(values.base);
+      const reviewPath = join(outDir, "review.json");
+      const review = await readOptional(reviewPath);
+      if (review) log(`capture: using review findings from ${reviewPath}`);
+      const learnings = await readOptional(join(root, ".context", "learnings.md"));
+      const result = await agents.capture({
+        diff: redactSecrets(ctx.diff),
+        commits: ctx.commits,
+        reviewFindings: reviewFindings(review),
+        existingLearnings: learnings.slice(-20_000),
+        existingDecisions: decisionTitles(root),
+      });
+      const written = hasContext(root) ? await writeCapture(root, result) : [];
+      await emit("capture", result, renderCapture(result, written));
+      if (written.length) log(`capture: wrote ${written.join(", ")}. Review them; decisions stay proposed until a person accepts them`);
       break;
     }
     case "inception": {

@@ -6,6 +6,11 @@ description: Session log, newest first. Read at the start of a session; add an e
 
 Format: `## YYYY-MM-DD: <one line>`, then Done, Next and Blockers as short bullets. Keep the last 10 entries; move older ones to `progress-archive.md` when that's needed.
 
+## 2026-12-15: Phase 5, capture and stale-doc warnings
+- Done: `sdlc capture` (agent + MCP tool + skill `capture.md` generated from `CAPTURE_INSTRUCTIONS`): appends new learnings, writes `proposed` ADRs, lists check ideas. `sdlc check --stale` warns about docs whose described paths changed in 10+ commits; runs weekly here (verify.yml) and in projects via the new `sdlc-context.yml` template.
+- Next: P0 baseline and its re-run need io's real tasks; then move the plan to `plans/done/`. Open: ADRs 0004 and 0006 still proposed.
+- Blockers: none.
+
 ## 2026-12-15: Phase 4, sdlc init scaffolds the harness
 - Done: init installs `AGENTS.md` (now shared by every tool), the `.context/` skeleton and `scripts/verify` (detected test command + `sdlc check`); those are created once and never replaced. `check --hook` (Stop, exit 2, lets a repeated stop through) and `status --hook` (SessionStart) are merged into `.claude/settings.json`. Skills gain `planning.md` and `specs.md` so the coding agent plans and writes specs itself; the agents' rules are generated into them from `PLAN_INSTRUCTIONS` / `STORIES_INSTRUCTIONS`.
 - Next: try `sdlc init` on another real repo (needs io); P5 `sdlc capture` and a stale-docs workflow; P0 baseline.

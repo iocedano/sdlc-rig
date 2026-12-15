@@ -2,7 +2,8 @@
  * Reads and writes the committed agent context in `.context/` (see src/check.ts for
  * the rules it must follow). Stages read architecture, conventions and accepted
  * decisions as input, and `plan` / `stories --spec` write their results here so the
- * next session builds on them instead of a throwaway report.
+ * next session builds on them instead of a throwaway report. `capture` appends
+ * learnings (never rewrites them) and records decisions as `proposed`.
  *
  * Everything here is deterministic: the model's output is already schema-validated,
  * and file names, status fields and the index line are produced by code.
@@ -10,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { PlanResult, StoriesResult } from "./agents.ts";
+import type { CaptureResult, PlanResult, StoriesResult } from "./agents.ts";
 import { CONTEXT_DIR, frontmatter } from "./check.ts";
 import { renderPlan, renderStories } from "./render.ts";
 
@@ -121,4 +122,70 @@ export async function writeSpec(root: string, stories: StoriesResult, opts: { fo
   await writeFile(file, header + renderStories(stories));
   await addToIndex(root, `specs/${slug}.md`, `Spec (draft): ${oneLine(stories.epic.title, 80)}`);
   return rel;
+}
+
+const decisionFiles = (root: string) => {
+  const dir = join(root, CONTEXT_DIR, "decisions");
+  return existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}-.*\.md$/.test(f)).sort() : [];
+};
+
+/** "0003 Title (accepted)" for every decision, so capture doesn't propose one twice. */
+export function decisionTitles(root: string): string[] {
+  return decisionFiles(root).map((f) => {
+    const fm = frontmatter(readFileSync(join(root, CONTEXT_DIR, "decisions", f), "utf8")) ?? {};
+    return `${f.slice(0, 4)} ${fm["title"] ?? f} (${fm["status"] ?? "unknown"})`;
+  });
+}
+
+/**
+ * Appends capture results to `.context/`: one dated line per new learning (lines whose
+ * lesson is already there are skipped), and one `proposed` decision file per decision,
+ * numbered after the highest existing one. Returns the repo-relative files written.
+ */
+export async function writeCapture(root: string, capture: CaptureResult, opts: { today?: string } = {}): Promise<string[]> {
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
+  const written: string[] = [];
+
+  const learningsFile = join(root, CONTEXT_DIR, "learnings.md");
+  const existing = existsSync(learningsFile) ? await readFile(learningsFile, "utf8") : "# Learnings\n";
+  const fresh = capture.learnings.filter((l) => l.lesson.trim() && !existing.includes(oneLine(l.lesson, 400)));
+  if (fresh.length) {
+    const lines = fresh.map((l) => `- ${today} [${oneLine(l.area, 20)}] ${oneLine(l.lesson, 400)} (${oneLine(l.source, 120)})`);
+    await writeFile(learningsFile, `${existing.replace(/\n*$/, "\n")}${lines.join("\n")}\n`);
+    await addToIndex(root, "learnings.md", "One-line lessons, append only");
+    written.push(`${CONTEXT_DIR}/learnings.md`);
+  }
+
+  let next = Math.max(0, ...decisionFiles(root).map((f) => Number(f.slice(0, 4)))) + 1;
+  for (const d of capture.decisions.filter((d) => d.title.trim())) {
+    const id = String(next++).padStart(4, "0");
+    const name = `${id}-${slugify(d.title)}.md`;
+    const body = [
+      "---",
+      `id: ${id}`,
+      `title: ${oneLine(d.title)}`,
+      "status: proposed",
+      `date: ${today}`,
+      "source: sdlc capture",
+      "---",
+      `# ${id}. ${oneLine(d.title)}`,
+      "",
+      "## Context",
+      d.context.trim(),
+      "",
+      "## Decision",
+      d.decision.trim(),
+      "",
+      "## Consequences",
+      d.consequences.trim(),
+      "",
+      `Source: ${oneLine(d.source, 200)}`,
+      "",
+    ].join("\n");
+    await mkdir(join(root, CONTEXT_DIR, "decisions"), { recursive: true });
+    await writeFile(join(root, CONTEXT_DIR, "decisions", name), body);
+    await addToIndex(root, `decisions/${name}`, `proposed: ${oneLine(d.title, 80)}`);
+    written.push(`${CONTEXT_DIR}/decisions/${name}`);
+  }
+  return written;
 }

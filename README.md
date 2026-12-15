@@ -19,8 +19,9 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 | `sdlc security [--compliance HIPAA,PCI]` | Secret scan, dependency audit, optional semgrep/gitleaks, OWASP/CWE review, compliance notes | `security.md/json` |
 | `sdlc release [--from v1.2.0]` | SemVer bump + user-facing release notes since the last tag | `release.md/json` |
 | `sdlc pr --base main` | review + test + security in parallel, one combined report | `pr.md/json` |
+| `sdlc capture [--base main]` | After a change: proposes learnings, decisions and checks from the diff, commits and the last `review.json`. When `.context/` exists, appends new learnings and writes decisions as `proposed` ADRs | `capture.md/json` |
 | `sdlc init [--tool cursor\|claude\|codex\|all]` | Adds agent commands, rules and MCP config for the chosen tool (default `cursor`), the GitHub Actions workflow, and for every tool the project context: `AGENTS.md`, `.context/` and `scripts/verify` (see below) | — |
-| `sdlc check` | Checks `AGENTS.md` and `.context/` without a model: length budget, broken links and paths, ADR headers, `tasks.json`, index. Exits 1 with a fix for each problem. `--hook` runs it as a Claude Code Stop hook | — |
+| `sdlc check` | Checks `AGENTS.md` and `.context/` without a model: length budget, broken links and paths, ADR headers, `tasks.json`, index. Exits 1 with a fix for each problem. `--hook` runs it as a Claude Code Stop hook; `--stale` also warns about docs whose described paths changed in 10+ commits since they were edited | — |
 | `sdlc status` | Active plans in `.context/plans/active/`, the next task, and the last `progress.md` entry | — |
 | `sdlc mcp` | Serves every stage as MCP tools over stdio, for Claude Code, Cursor and Codex | — |
 
@@ -124,6 +125,7 @@ Whatever `--tool` you pick, `sdlc init` scaffolds the context that coding agents
 - **`AGENTS.md`**: a short map for Codex, Cursor and Claude Code. Your own content is kept; only the `sdlc-rig` block is added or updated.
 - **`.context/`**: `README.md` (index), `architecture.md` and `conventions.md` to fill in, `progress.md` (session log), `learnings.md`, and `decisions/_template.md`. `sdlc plan` adds `plans/active/<slug>/` and `sdlc stories --spec` adds `specs/<slug>.md`.
 - **`scripts/verify`**: your definition of done. It runs the detected test command and `sdlc check`; add lint and typecheck.
+- **`.github/workflows/sdlc-context.yml`**: runs `sdlc check --stale` on PRs and weekly. No model, no secrets.
 
 These are your files: `init` creates them once and never replaces them, even with `--force`. Commit them.
 

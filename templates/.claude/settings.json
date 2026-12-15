@@ -7,6 +7,7 @@
       "mcp__sdlc__sdlc_security",
       "mcp__sdlc__sdlc_release",
       "mcp__sdlc__sdlc_inception",
+      "mcp__sdlc__sdlc_capture",
       "Bash(npx --no sdlc check)",
       "Bash(npx --no sdlc status)"
     ],

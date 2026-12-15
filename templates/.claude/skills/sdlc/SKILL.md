@@ -6,7 +6,7 @@ argument-hint: "<stage> [input]   e.g. review, plan \"CSV export\", security HIP
 
 # sdlc-rig
 
-Stages, in the usual order: `stories` → `plan` → (write code) → `review`, `test`, `security` → `pr` → `release`. `inception` onboards you to the repo. Run only the stage the user asked for. If they named none, ask.
+Stages, in the usual order: `stories` → `plan` → (write code) → `review`, `test`, `security` → `pr` → `release`, then `capture` once the change is ready or merged. `inception` onboards you to the repo. Run only the stage the user asked for. If they named none, ask.
 
 If invoked as `/sdlc`, the stage and its input are: $ARGUMENTS
 
@@ -18,9 +18,9 @@ To review a whole branch rather than uncommitted changes, pass the repo's defaul
 
 The MCP tools and CLI call the model API themselves, so they need `ANTHROPIC_API_KEY` (or `SDLC_ENGINE=codex` with Codex login) even inside Claude Code. If a stage fails on a missing key, tell the user. Don't go looking for keys.
 
-## Planning and specs: do them yourself
+## Planning, specs and capture: do them yourself
 
-For `plan` and `stories`, do the stage yourself when the repo has `.context/`: follow [planning.md](planning.md) or [specs.md](specs.md). You read the code directly and need no API key. Call `sdlc_plan` or `sdlc_stories` only when the user asks for sdlc-rig's run or a second model's view.
+For `plan`, `stories` and `capture`, do the stage yourself when the repo has `.context/`: follow [planning.md](planning.md), [specs.md](specs.md) or [capture.md](capture.md). You read the code directly and need no API key. Call `sdlc_plan`, `sdlc_stories` or `sdlc_capture` only when the user asks for sdlc-rig's run or a second model's view.
 
 ## Acting on a report
 
@@ -37,5 +37,6 @@ For `plan` and `stories`, do the stage yourself when the repo has `.context/`: f
 - Before a stage, read `AGENTS.md` and `.context/progress.md`.
 - `plan` reads `.context/` and saves a draft in `.context/plans/active/<slug>/` (`plan.md` and `tasks.json`). Review it with the user. Track task status in `tasks.json`, not in prose.
 - Use `stories` with `spec` only for features that need a spec, and settle its open questions before `plan`. Bug fixes and small changes need no spec.
+- When a change is ready to merge, offer `capture` so its lessons and decisions outlive the session.
 - After editing anything in `.context/`, run `npx --no sdlc check` and fix what it reports.
 - Never edit an accepted decision in `.context/decisions/`. Write a new one that supersedes it.

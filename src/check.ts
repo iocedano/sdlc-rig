@@ -5,6 +5,7 @@
  *
  * `sdlc status` lives here too: it reads the same files to say what is in flight.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
@@ -54,20 +55,76 @@ function brokenRefs(root: string, file: string, text: string): Problem[] {
     }
   }
 
-  // Only paths whose first folder exists at the repo root (src/..., scripts/...), so
-  // paths that describe other projects (.claude/... in a template) are left alone.
   const forward = /^\.context\/(plans|specs)\//.test(name);
-  for (const [, token] of forward ? [] : body.matchAll(/`([^`\s]+)`/g)) {
+  for (const ref of forward ? [] : repoPaths(root, file, body)) {
+    if (!ref.found) {
+      problems.push({ file: name, message: `refers to \`${ref.path}\`, which does not exist`, fix: `update the path to where it lives now, or drop the reference if the thing is gone` });
+    }
+  }
+  return problems;
+}
+
+/**
+ * Backticked repo paths in a doc, and the repo-relative file each resolves to (if any).
+ * Only paths whose first folder exists at the repo root (src/..., scripts/...) count, so
+ * paths that describe other projects (.claude/... in a template) are left alone.
+ */
+function repoPaths(root: string, file: string, body: string): Array<{ path: string; found?: string }> {
+  const refs: Array<{ path: string; found?: string }> = [];
+  for (const [, token] of body.matchAll(/`([^`\s]+)`/g)) {
     if (/[<>*{}$]|NNNN/.test(token!) || !token!.includes("/")) continue;
     const path = token!.replace(/:\d+$/, "");
     const first = path.split("/")[0]!;
     if (!first || first === "." || first === ".." || !existsSync(join(root, first)) || !statSync(join(root, first)).isDirectory()) continue;
-    const candidates = [join(root, path), resolve(dirname(file), path), join(root, CONTEXT_DIR, path)];
-    if (!candidates.some((c) => existsSync(c))) {
-      problems.push({ file: name, message: `refers to \`${path}\`, which does not exist`, fix: `update the path to where it lives now, or drop the reference if the thing is gone` });
+    const found = [join(root, path), resolve(dirname(file), path), join(root, CONTEXT_DIR, path)].find((c) => existsSync(c));
+    refs.push({ path, found: found && rel(root, found) });
+  }
+  return refs;
+}
+
+export type Warning = { file: string; message: string };
+export const STALE_COMMITS = 10;
+
+const gitOut = (root: string, args: string[]) => {
+  try {
+    return execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * Docs that describe code which has moved on: AGENTS.md and the descriptive files in
+ * .context/ (not plans, specs, decisions or logs), when at least STALE_COMMITS commits
+ * changed the paths they mention since the doc itself last changed. Warnings only:
+ * the code may have changed in ways the doc never described.
+ */
+export function staleDocs(root: string, threshold = STALE_COMMITS): Warning[] {
+  const ctx = join(root, CONTEXT_DIR);
+  const docs = [join(root, "AGENTS.md"), ...walk(ctx)].filter((f) => {
+    const name = rel(root, f);
+    return name.endsWith(".md") && existsSync(f) && !/^\.context\/(plans|specs|decisions)\/|^\.context\/(README|progress|learnings)\.md$/.test(name);
+  });
+  const warnings: Warning[] = [];
+  for (const doc of docs) {
+    const name = rel(root, doc);
+    const since = gitOut(root, ["log", "-1", "--format=%H", "--", name]);
+    if (!since) continue;
+    const paths = [...new Set(repoPaths(root, doc, readFileSync(doc, "utf8").replace(/```[\s\S]*?```/g, "")).flatMap((r) => (r.found && r.found !== name ? [r.found] : [])))];
+    if (!paths.length) continue;
+    const count = Number(gitOut(root, ["rev-list", "--count", `${since}..HEAD`, "--", ...paths]) || 0);
+    if (count >= threshold) {
+      warnings.push({ file: name, message: `${count} commits changed paths it describes (${paths.slice(0, 3).join(", ")}${paths.length > 3 ? ", ..." : ""}) since it was last updated; check it still matches` });
     }
   }
-  return problems;
+  return warnings;
+}
+
+/** Plain lines, or GitHub Actions annotations when running there. */
+export function renderWarnings(warnings: Warning[]): string {
+  if (!warnings.length) return "";
+  if (process.env["GITHUB_ACTIONS"]) return warnings.map((w) => `::warning file=${w.file}::${w.message}`).join("\n") + "\n";
+  return `sdlc check: ${warnings.length} doc${warnings.length === 1 ? "" : "s"} may be stale\n${warnings.map((w) => `- ${w.file}: ${w.message}`).join("\n")}\n`;
 }
 
 function checkDecisions(root: string, dir: string): Problem[] {
