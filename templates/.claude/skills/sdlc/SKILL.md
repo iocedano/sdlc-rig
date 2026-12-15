@@ -27,3 +27,11 @@ The stages call the model API themselves, so they need `ANTHROPIC_API_KEY` (or `
 - `stories` ends with open questions: get answers before `plan`.
 - `release` only drafts notes. Add them to `CHANGELOG.md` when the user approves. Don't tag, bump versions or publish unless asked.
 - After `inception`, offer the `inception` subagent for a deeper read-only pass.
+
+## When the repo has `.context/`
+
+- Before a stage, read `AGENTS.md` and `.context/progress.md`.
+- `plan` reads `.context/` and saves a draft in `.context/plans/active/<slug>/` (`plan.md` and `tasks.json`). Review it with the user. Track task status in `tasks.json`, not in prose.
+- Use `stories` with `spec` only for features that need a spec, and settle its open questions before `plan`. Bug fixes and small changes need no spec.
+- After editing anything in `.context/`, run `npx --no sdlc check` and fix what it reports.
+- Never edit an accepted decision in `.context/decisions/`. Write a new one that supersedes it.

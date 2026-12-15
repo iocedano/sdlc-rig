@@ -23,6 +23,8 @@ user / CI / MCP client
 
 `src/inception.ts` is the one stage with its own module: it runs deterministic repo checks and lets the model add judgment on top.
 
+`src/context-docs.ts` connects stages to `.context/`: `plan` reads architecture, conventions and accepted decisions as key files, and writes a draft `plans/active/<slug>/` (plan.md + tasks.json) when `.context/` exists; `stories --spec` writes `specs/<slug>.md`. Both add a line to the index and refuse to overwrite without `--force`.
+
 `src/check.ts` backs `sdlc check` and `sdlc status`. They read `AGENTS.md` and `.context/` only and never call a model.
 
 ## Entry points

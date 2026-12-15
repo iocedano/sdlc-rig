@@ -6,6 +6,11 @@ description: Session log, newest first. Read at the start of a session; add an e
 
 Format: `## YYYY-MM-DD: <one line>`, then Done, Next and Blockers as short bullets. Keep the last 10 entries; move older ones to `progress-archive.md` when that's needed.
 
+## 2026-12-15: Phase 3, stages read and write .context/
+- Done: `src/context-docs.ts`. `plan` reads architecture, conventions and accepted ADRs, and writes a draft `plans/active/<slug>/` when `.context/` exists; `stories --spec` (MCP `spec: true`) writes `specs/<slug>.md`. Both update the index and refuse to overwrite without `--force`. `sdlc check` skips path-existence checks inside plans and specs, which name files that don't exist yet. Skill and Cursor templates say how to work with `.context/`.
+- Next: P4, `sdlc init` scaffolds `.context/`, `AGENTS.md` map, `scripts/verify` and a Claude Code stop hook. Moving stage prompts fully into host-agent skills (no API key in the IDE) is still open; it fits P4.
+- Blockers: P0 baseline needs real tasks from io.
+
 ## 2026-12-15: Phase 2, sdlc check and sdlc status
 - Done: `src/check.ts` with `sdlc check` (AGENTS.md budget, links and stale paths, ADR headers, tasks.json, index) and `sdlc status`; tests in `test/check.test.ts`; `scripts/verify` runs the check; `.github/workflows/verify.yml` runs `scripts/verify` on PRs with no API key.
 - Next: io decides ADRs 0004 and 0006; P0 baseline needs io's real tasks. A Claude Code stop hook for this repo can't be committed while `/.claude` is gitignored; ship hooks through `sdlc init` templates in P4.
