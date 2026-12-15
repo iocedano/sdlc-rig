@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# The definition of done for this repo: typecheck and the full test suite.
+# Agents run this before saying a change is finished.
+set -eu
+cd "$(dirname "$0")/.."
+npm run --silent typecheck
+npm test --silent

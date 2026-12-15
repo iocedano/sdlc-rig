@@ -1,0 +1,45 @@
+{
+  "plan": "context-harness",
+  "tasks": [
+    {
+      "id": "P0",
+      "title": "Baseline 3 to 5 real tasks before changing tooling",
+      "status": "todo",
+      "verify": "baseline.md in this folder lists each task with pass/fail, turns, tokens and corrections"
+    },
+    {
+      "id": "P1",
+      "title": "Dogfood the layout in this repo by hand",
+      "status": "review",
+      "verify": "AGENTS.md under 100 lines; .context/ has architecture, conventions, decisions, progress, learnings; scripts/verify passes"
+    },
+    {
+      "id": "P2",
+      "title": "sdlc check and sdlc status, wired into a stop hook and CI",
+      "status": "todo",
+      "dependsOn": ["P1"],
+      "verify": "sdlc check fails on a broken .context link and an over-long AGENTS.md; tests cover both"
+    },
+    {
+      "id": "P3",
+      "title": "Stages write to .context/ and run as host-agent skills",
+      "status": "todo",
+      "dependsOn": ["P2"],
+      "verify": "sdlc plan writes plans/active/<slug>/plan.md and tasks.json that pass sdlc check"
+    },
+    {
+      "id": "P4",
+      "title": "sdlc init scaffolds the layout for Claude, Codex and Cursor",
+      "status": "todo",
+      "dependsOn": ["P3"],
+      "verify": "init on an empty repo produces a layout that passes sdlc check; tested on one other repo"
+    },
+    {
+      "id": "P5",
+      "title": "sdlc capture and a scheduled stale-docs job; re-run the baseline",
+      "status": "todo",
+      "dependsOn": ["P4"],
+      "verify": "baseline re-run recorded next to the P0 results"
+    }
+  ]
+}
