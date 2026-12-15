@@ -20,6 +20,7 @@ import {
   scanDiffForSecrets,
 } from "./context.ts";
 import { checkContext, contextStatus, renderProblems, renderStatus } from "./check.ts";
+import { contextInputs, hasContext, writePlan, writeSpec } from "./context-docs.ts";
 import { loadProjectEnv } from "./dotenv.ts";
 import { EMBEDDED_TEMPLATES } from "./embedded-templates.ts";
 import { ENGINES, resolveEngineConfig, setupEngine } from "./engine.ts";
@@ -32,7 +33,10 @@ Usage: sdlc <command> [options]
 
 Commands
   stories <idea> | --file req.md     Requirements -> epic + user stories with acceptance criteria
-  plan <feature> | --file spec.md    Technical design + task breakdown grounded in this repo
+                                     --spec also writes .context/specs/<slug>.md (--force replaces it)
+  plan <feature> | --file spec.md    Technical design + task breakdown grounded in this repo. Reads
+                                     .context/ architecture, conventions and accepted decisions; when
+                                     .context/ exists, writes .context/plans/active/<slug>/ (--force replaces it)
   review   [--base main]             Code review of the diff
   test     [--base main] [--cmd ..]  Run tests, explain failures, propose missing tests
   release  [--from v1.2.0]           Version bump + release notes since the last tag
@@ -64,6 +68,9 @@ const THRESHOLD: Record<string, number> = { none: Infinity, critical: 4, high: 3
 
 const log = (msg: string) => process.stderr.write(`\x1b[2m[sdlc]\x1b[0m ${msg}\n`);
 
+/** The git root, so .context/ is found from any subfolder; the current folder outside git. */
+const repoRoot = async () => (await git(["rev-parse", "--show-toplevel"])) || process.cwd();
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -83,6 +90,7 @@ async function main() {
       "no-dotenv": { type: "boolean", default: false },
       "fail-on": { type: "string", default: "none" },
       force: { type: "boolean", default: false },
+      spec: { type: "boolean", default: false },
       tool: { type: "string", default: "cursor" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -94,7 +102,7 @@ async function main() {
   }
   if (command === "init") return init(values.force, values.tool!);
   if (command === "check" || command === "status") {
-    const root = (await git(["rev-parse", "--show-toplevel"])) || process.cwd();
+    const root = await repoRoot();
     if (command === "status") {
       const status = contextStatus(root);
       process.stdout.write(values.json ? JSON.stringify(status, null, 2) + "\n" : renderStatus(status));
@@ -196,6 +204,7 @@ async function main() {
       const idea = await textArg();
       const result = await agents.stories({ idea, productContext: (await readOptional("README.md")).slice(0, 8000) });
       await emit("stories", result, renderStories(result));
+      if (values.spec) log(`stories: wrote ${await writeSpec(await repoRoot(), result, { force: values.force })}`);
       break;
     }
     case "plan": {
@@ -203,9 +212,13 @@ async function main() {
       const storiesPath = values.stories ?? join(outDir, "stories.json");
       const stories = await readOptional(storiesPath);
       if (stories) log(`plan: using stories from ${storiesPath}`);
-      const snap = await repoSnapshot();
+      const root = await repoRoot();
+      const context = contextInputs(root);
+      if (context.length) log(`plan: reading ${context.length} .context/ files (architecture, conventions, accepted decisions)`);
+      const snap = await repoSnapshot(context, root);
       const result = await agents.plan({ feature, stories, fileTree: snap.tree, keyFiles: snap.keyFiles });
       await emit("plan", result, renderPlan(result));
+      if (hasContext(root)) log(`plan: wrote ${await writePlan(root, feature, result, { force: values.force })}/ (draft; run \`sdlc check\` after editing)`);
       break;
     }
     case "review": {

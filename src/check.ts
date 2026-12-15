@@ -37,7 +37,10 @@ function walk(dir: string): string[] {
 
 const rel = (root: string, p: string) => relative(root, p).split(sep).join("/");
 
-/** Relative Markdown links and backticked repo paths that no longer exist. */
+/**
+ * Relative Markdown links and backticked repo paths that no longer exist.
+ * Plans and specs describe files that don't exist yet, so only their links are checked.
+ */
 function brokenRefs(root: string, file: string, text: string): Problem[] {
   const problems: Problem[] = [];
   const body = text.replace(/```[\s\S]*?```/g, ""); // code blocks show examples, not references
@@ -53,7 +56,8 @@ function brokenRefs(root: string, file: string, text: string): Problem[] {
 
   // Only paths whose first folder exists at the repo root (src/..., scripts/...), so
   // paths that describe other projects (.claude/... in a template) are left alone.
-  for (const [, token] of body.matchAll(/`([^`\s]+)`/g)) {
+  const forward = /^\.context\/(plans|specs)\//.test(name);
+  for (const [, token] of forward ? [] : body.matchAll(/`([^`\s]+)`/g)) {
     if (/[<>*{}$]|NNNN/.test(token!) || !token!.includes("/")) continue;
     const path = token!.replace(/:\d+$/, "");
     const first = path.split("/")[0]!;

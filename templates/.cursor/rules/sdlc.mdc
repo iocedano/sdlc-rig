@@ -10,8 +10,8 @@ Usual order: stories → plan → (write code) → review, test, security → pr
 <!-- sdlc:stages:start -->
 | Stage | MCP tool and inputs | CLI fallback | Report |
 |---|---|---|---|
-| User stories | `sdlc_stories` `idea` (CLI also takes `--file <path>`) | `stories "<idea>"` | `stories.md` |
-| Technical plan | `sdlc_plan` `feature` (uses `stories.json` if present) | `plan "<feature>"` | `plan.md` |
+| User stories | `sdlc_stories` `idea` `spec?` (`spec` also writes `.context/specs/<slug>.md`; CLI also takes `--file <path>`) | `stories "<idea>"` | `stories.md` |
+| Technical plan | `sdlc_plan` `feature` (uses `stories.json` and `.context/` if present; writes `.context/plans/active/<slug>/` when `.context/` exists) | `plan "<feature>"` | `plan.md` |
 | Code review | `sdlc_review` `base?` | `review [--base <branch>]` | `review.md` |
 | Tests | `sdlc_test` `base?` (runs `SDLC_TEST_CMD` or the detected command) | `test [--cmd "<command>"]` | `tests.md` |
 | Security | `sdlc_security` `base?` `compliance?` (e.g. `HIPAA,PCI-DSS`) | `security [--compliance <list>]` | `security.md` |
@@ -25,3 +25,5 @@ All tools also take `engine?` (`auto`, `cursor`, `anthropic`, `codex`, `gemini`,
 When running the CLI inside Cursor, pass `--engine cursor` so the agents use the Cursor CLI and this account's models.
 Treat report findings as suggestions: verify against the code before changing anything, and ask before applying edits.
 Never echo secrets from reports or diffs.
+
+When the repo has `.context/`: `plan` saves a draft in `.context/plans/active/<slug>/`, and after editing `.context/` run `npx --no sdlc check` and fix what it reports.

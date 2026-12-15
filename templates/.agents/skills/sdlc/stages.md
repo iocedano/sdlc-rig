@@ -5,8 +5,8 @@ Every stage writes `.sdlc/reports/<name>.md` and `.json`. MCP tools are on the `
 <!-- sdlc:stages:start -->
 | Stage | MCP tool and inputs | CLI fallback | Report |
 |---|---|---|---|
-| User stories | `sdlc_stories` `idea` (CLI also takes `--file <path>`) | `stories "<idea>"` | `stories.md` |
-| Technical plan | `sdlc_plan` `feature` (uses `stories.json` if present) | `plan "<feature>"` | `plan.md` |
+| User stories | `sdlc_stories` `idea` `spec?` (`spec` also writes `.context/specs/<slug>.md`; CLI also takes `--file <path>`) | `stories "<idea>"` | `stories.md` |
+| Technical plan | `sdlc_plan` `feature` (uses `stories.json` and `.context/` if present; writes `.context/plans/active/<slug>/` when `.context/` exists) | `plan "<feature>"` | `plan.md` |
 | Code review | `sdlc_review` `base?` | `review [--base <branch>]` | `review.md` |
 | Tests | `sdlc_test` `base?` (runs `SDLC_TEST_CMD` or the detected command) | `test [--cmd "<command>"]` | `tests.md` |
 | Security | `sdlc_security` `base?` `compliance?` (e.g. `HIPAA,PCI-DSS`) | `security [--compliance <list>]` | `security.md` |

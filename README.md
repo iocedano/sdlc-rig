@@ -12,8 +12,8 @@ idea ──► stories ──► plan ──► (code) ──► review ─┐
 
 | Command | What it does | Report |
 |---|---|---|
-| `sdlc stories "<idea>"` | Epic + INVEST user stories, Given/When/Then criteria, MoSCoW, estimates, open questions | `stories.md/json` |
-| `sdlc plan "<feature>"` | Design grounded in the repo tree + key files; tasks with dependencies, risks, rollout, test strategy (reuses `stories.json`) | `plan.md/json` |
+| `sdlc stories "<idea>"` | Epic + INVEST user stories, Given/When/Then criteria, MoSCoW, estimates, open questions. `--spec` also saves a draft spec to `.context/specs/` | `stories.md/json` |
+| `sdlc plan "<feature>"` | Design grounded in the repo tree + key files; tasks with dependencies, risks, rollout, test strategy (reuses `stories.json`). Reads `.context/` architecture, conventions and accepted decisions, and saves a draft plan with `tasks.json` to `.context/plans/active/<slug>/` when `.context/` exists | `plan.md/json` |
 | `sdlc review [--base main]` | Code review of the diff with severity, file:line and suggestions | `review.md/json` |
 | `sdlc test [--cmd "npm test"]` | Runs tests, explains failures, sketches missing tests | `tests.md/json` |
 | `sdlc security [--compliance HIPAA,PCI]` | Secret scan, dependency audit, optional semgrep/gitleaks, OWASP/CWE review, compliance notes | `security.md/json` |

@@ -16,8 +16,8 @@ Each phase is one PR and useful on its own. Dogfood on this repo first, then bui
 - **P0 Baseline**: run 3 to 5 real tasks with Claude Code on this repo; record pass or fail, turns, tokens and corrections in `baseline.md` here.
 - **P1 Dogfood the layout**: this repo gets `AGENTS.md` as a map, `.context/` and `scripts/verify`, all by hand.
 - **P2 `sdlc check` and `sdlc status`**: deterministic checks with fix-it messages; a Claude Code stop hook and CI run them.
-- **P3 Stages write context**: `plan` writes `plans/active/<slug>/` with `tasks.json`; `stories` writes a spec on request; stage prompts move into skill references for the host agent.
-- **P4 `sdlc init` scaffolds it**: templates for the layout for Claude, Codex and Cursor; try it on one other repo.
+- **P3 Stages write context**: `plan` writes `plans/active/<slug>/` with `tasks.json`; `stories --spec` writes a spec; `plan` reads architecture, conventions and accepted decisions.
+- **P4 `sdlc init` scaffolds it**: templates for the layout for Claude, Codex and Cursor, plus a stop hook; stage prompts move into skill references so the host agent can plan without an API key; try it on one other repo.
 - **P5 Close the loop**: `sdlc capture` after merge, a weekly stale-docs workflow, and a re-run of the P0 tasks to compare.
 
 ## Out of scope
