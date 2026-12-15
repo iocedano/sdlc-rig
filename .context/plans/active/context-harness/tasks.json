@@ -16,7 +16,7 @@
     {
       "id": "P2",
       "title": "sdlc check and sdlc status, wired into a stop hook and CI",
-      "status": "todo",
+      "status": "review",
       "dependsOn": ["P1"],
       "verify": "sdlc check fails on a broken .context link and an over-long AGENTS.md; tests cover both"
     },

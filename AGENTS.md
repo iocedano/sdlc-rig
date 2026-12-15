@@ -24,7 +24,8 @@ This file is a map. Read the linked file when your task touches it; don't load t
 
 ## Commands
 
-- `scripts/verify`: typecheck plus all tests. This is the definition of done.
+- `scripts/verify`: typecheck, all tests and `sdlc check`. This is the definition of done.
+- `npm run sdlc -- status`: active plan, next task and the last session entry.
 - `npm run templates`: regenerate stage tables in `templates/` after changing `TOOLS` in `src/mcp.ts`. A test fails on drift.
 - `npm run sdlc -- <stage> --engine mock`: run a stage with no model.
 

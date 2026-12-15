@@ -9,6 +9,7 @@ import {
   detectTestCommand,
   diffContext,
   externalScanners,
+  git,
   isGitRepo,
   latestTag,
   readOptional,
@@ -18,6 +19,7 @@ import {
   runTests,
   scanDiffForSecrets,
 } from "./context.ts";
+import { checkContext, contextStatus, renderProblems, renderStatus } from "./check.ts";
 import { loadProjectEnv } from "./dotenv.ts";
 import { EMBEDDED_TEMPLATES } from "./embedded-templates.ts";
 import { ENGINES, resolveEngineConfig, setupEngine } from "./engine.ts";
@@ -40,6 +42,8 @@ Commands
   inception [path]                   Onboarding report: stack, structure, baseline security audit (read-only)
   init     [--force] [--tool <t>]    Add agent commands/rules, MCP config and a GitHub Actions workflow
                                      --tool cursor (default) | claude | codex | all
+  check                              Check AGENTS.md and .context/ (links, paths, ADRs, tasks.json, index); no model
+  status                             Active plans in .context/, the next task and the last session entry; no model
   mcp                                Serve the stages as MCP tools over stdio (for Claude Code, Cursor, Codex)
 
 Options
@@ -89,6 +93,18 @@ async function main() {
     return;
   }
   if (command === "init") return init(values.force, values.tool!);
+  if (command === "check" || command === "status") {
+    const root = (await git(["rev-parse", "--show-toplevel"])) || process.cwd();
+    if (command === "status") {
+      const status = contextStatus(root);
+      process.stdout.write(values.json ? JSON.stringify(status, null, 2) + "\n" : renderStatus(status));
+      return;
+    }
+    const problems = checkContext(root);
+    process.stdout.write(values.json ? JSON.stringify({ problems }, null, 2) + "\n" : renderProblems(problems));
+    if (problems.length) process.exitCode = 1;
+    return;
+  }
   if (command === "mcp") {
     const { serveMcp } = await import("./mcp.ts");
     return serveMcp();

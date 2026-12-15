@@ -23,6 +23,8 @@ user / CI / MCP client
 
 `src/inception.ts` is the one stage with its own module: it runs deterministic repo checks and lets the model add judgment on top.
 
+`src/check.ts` backs `sdlc check` and `sdlc status`. They read `AGENTS.md` and `.context/` only and never call a model.
+
 ## Entry points
 
 | Entry | What it is |
